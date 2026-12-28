@@ -1,10 +1,24 @@
-/** Calculate an overall financial health score (0-100) based on how well
- *  the user is following their money rules and staying within total monthly salary budget. */
+/** Relative weights for monthly financial health (sums to 1.0).
+ *  FIRE corpus (Rule 8) is a multi-decade goal, so it carries a light weight
+ *  so early-career earners with strong monthly habits aren't unfairly penalized. */
+export const RULE_WEIGHTS = {
+  1: 0.20, // Essential expenses
+  2: 0.05, // Guilt-free money
+  3: 0.10, // Debt payoff / extra investing
+  4: 0.10, // Short-term goals
+  5: 0.20, // Long-term wealth
+  6: 0.15, // Max total EMI
+  7: 0.15, // Emergency fund
+  8: 0.05, // FIRE corpus
+};
+
+/** Calculate an overall financial health score (0-100) based on weighted adherence
+ *  to money rules and staying within total monthly salary budget. */
 export function calculateHealthScore(rules, explicitSalary) {
   if (!rules || rules.length === 0) return 0;
 
-  let totalScore = 0;
-  let count = 0;
+  let weightedSum = 0;
+  let totalWeight = 0;
 
   // Prefer explicit salary when provided; otherwise derive from Essential rule (id: 1 = 55% of salary)
   const essentialRule = rules.find((r) => r.id === 1);
@@ -38,7 +52,7 @@ export function calculateHealthScore(rules, explicitSalary) {
         ruleScore = 100;
       } else {
         const overPercent = ((actual - recommended) / recommended) * 100;
-        ruleScore = Math.max(0, 100 - overPercent * 2.5);
+        ruleScore = 100 - overPercent * 2.5;
       }
     } else if (rule.id === 2) {
       // Guilt-free money - ceiling rule with progressive penalty
@@ -46,14 +60,14 @@ export function calculateHealthScore(rules, explicitSalary) {
         ruleScore = 100;
       } else {
         const overPercent = recommended > 0 ? ((actual - recommended) / recommended) * 100 : 50;
-        ruleScore = Math.max(0, 100 - overPercent * 2);
+        ruleScore = 100 - overPercent * 2;
       }
     } else if (rule.id === 3 || rule.id === 4 || rule.id === 5) {
       // Debt / Short-term goals / Long-term investing rules - should meet or exceed target
       if (actual >= recommended) {
         ruleScore = 100;
       } else {
-        ruleScore = Math.round((actual / recommended) * 100);
+        ruleScore = (actual / recommended) * 100;
       }
     } else if (rule.id === 6) {
       // Max total EMI - ceiling rule (under or at recommended is best)
@@ -61,22 +75,24 @@ export function calculateHealthScore(rules, explicitSalary) {
         ruleScore = 100;
       } else {
         const overPercent = ((actual - recommended) / recommended) * 100;
-        ruleScore = Math.max(0, 100 - overPercent * 2.5);
+        ruleScore = 100 - overPercent * 2.5;
       }
     } else {
       // Lump sum targets: Emergency fund (7), Corpus FIRE (8)
       if (actual >= recommended) {
         ruleScore = 100;
       } else {
-        ruleScore = Math.round((actual / recommended) * 100);
+        ruleScore = (actual / recommended) * 100;
       }
     }
 
-    totalScore += ruleScore;
-    count++;
+    const clampedScore = Math.max(0, Math.min(100, ruleScore));
+    const weight = RULE_WEIGHTS[rule.id] ?? 0.1;
+    weightedSum += clampedScore * weight;
+    totalWeight += weight;
   }
 
-  let finalScore = count > 0 ? Math.round(totalScore / count) : 0;
+  let finalScore = totalWeight > 0 ? Math.round(weightedSum / totalWeight) : 0;
 
   // Apply Net Cashflow Budget Deficit Penalty
   // If Total Monthly Outflow (Rules 1-5) exceeds Take-Home Salary, cap maximum achievable health score

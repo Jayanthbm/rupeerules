@@ -59,6 +59,25 @@ describe("calculateHealthScore", () => {
     const score = calculateHealthScore([rule(1, "60000", 60000, 55000)], 50000);
     expect(score).toBeLessThanOrEqual(35);
   });
+
+  it("weights monthly habits higher than long-term FIRE corpus", () => {
+    const rules = [
+      rule(1, "50000", 50000, 55000),
+      rule(2, "5000", 5000, 5000),
+      rule(3, "10000", 10000, 10000),
+      rule(4, "15000", 15000, 15000),
+      rule(5, "15000", 15000, 15000),
+      rule(6, "20000", 20000, 40000),
+      rule(7, "600000", 600000, 600000),
+      rule(8, "1200000", 1200000, 12000000), // 10% of FIRE target
+    ];
+    // Weighted: 95% * 100 + 5% * 10 = 95.5 → 96 (Excellent)
+    expect(calculateHealthScore(rules)).toBe(96);
+  });
+
+  it("clamps negative actuals to 0", () => {
+    expect(calculateHealthScore([rule(5, "-5000", -5000, 15000)])).toBe(0);
+  });
 });
 
 describe("getHealthStatus", () => {

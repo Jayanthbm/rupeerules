@@ -4,6 +4,7 @@ import WealthBenchmarkGraph from "./WealthBenchmarkGraph";
 import SpendingTrendsGraph from "./SpendingTrendsGraph";
 import MultiMonthLedgerTable from "./MultiMonthLedgerTable";
 import NetWorthTrendCard from "./NetWorthTrendCard";
+import HealthScoreTrendCard from "./HealthScoreTrendCard";
 
 export default function ReportsPage({ onBackToCalculator, store }) {
   const [selectedMetric, setSelectedMetric] = useState("emergencyFund");
@@ -78,6 +79,12 @@ export default function ReportsPage({ onBackToCalculator, store }) {
         <div className="mrc-reports-container">
           {/* 0. Net Worth Trend Line */}
           <NetWorthTrendCard
+            filteredBreakdowns={filteredBreakdowns}
+            selectedYear={selectedYear}
+          />
+
+          {/* 0b. Financial Health Score Trend Line */}
+          <HealthScoreTrendCard
             filteredBreakdowns={filteredBreakdowns}
             selectedYear={selectedYear}
           />

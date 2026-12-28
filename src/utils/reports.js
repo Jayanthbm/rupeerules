@@ -1,3 +1,5 @@
+import { calculateHealthScore, getHealthStatus } from "./healthScore";
+
 /**
  * Utility to process multi-month raw data into aggregated reports format
  */
@@ -112,10 +114,25 @@ export function computeReportsData(months) {
       ? avgLivingExpense * 12 * 25
       : (r.salary > 0 ? r.salary * 120 : 0);
 
+    const monthRules = [
+      { id: 1, actualRaw: r.essentials > 0 ? String(r.essentials) : "", actual: r.essentials, recommended: r.targetEssentials },
+      { id: 2, actualRaw: r.guiltFree > 0 ? String(r.guiltFree) : "", actual: r.guiltFree, recommended: r.targetGuiltFree },
+      { id: 3, actualRaw: r.debt > 0 ? String(r.debt) : "", actual: r.debt, recommended: r.targetDebt },
+      { id: 4, actualRaw: r.goals > 0 ? String(r.goals) : "", actual: r.goals, recommended: r.targetGoals },
+      { id: 5, actualRaw: r.wealth > 0 ? String(r.wealth) : "", actual: r.wealth, recommended: r.targetWealth },
+      { id: 6, actualRaw: r.maxEmi > 0 ? String(r.maxEmi) : "", actual: r.maxEmi, recommended: r.targetMaxEmi },
+      { id: 7, actualRaw: r.emergencyFund > 0 ? String(r.emergencyFund) : "", actual: r.emergencyFund, recommended: targetEmergency },
+      { id: 8, actualRaw: r.fireCorpus > 0 ? String(r.fireCorpus) : "", actual: r.fireCorpus, recommended: targetFire },
+    ];
+    const healthScore = calculateHealthScore(monthRules, r.salary);
+    const healthStatus = getHealthStatus(healthScore);
+
     return {
       ...r,
       targetEmergency,
       targetFire,
+      healthScore,
+      healthStatus,
       emergencySource: hasEmergencyAvg ? `6× Avg Essentials+Debt (₹${avgEmergencyExpense.toLocaleString("en-IN")}/mo)` : "6× Monthly Salary",
       fireSource: hasFireAvg ? `25× Annual Expenses (₹${avgLivingExpense.toLocaleString("en-IN")}/mo)` : "120× Monthly Salary (10× Annual)",
       isEmergencyAdaptive: hasEmergencyAvg,
