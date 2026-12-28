@@ -73,29 +73,32 @@ export function computeReportsData(months) {
     };
   });
 
-  // Calculate rolling/history averages for months with actual data entered
-  const monthsWithEssentials = list.filter((r) => r.essentials > 0 || r.salary > 0);
-  const recordedCount = monthsWithEssentials.length;
+  // Calculate rolling/history averages only for months with actual expenses recorded
+  const monthsWithEmergencyData = list.filter((r) => r.nonNegotiableCosts > 0);
+  const emergencyRecordedCount = monthsWithEmergencyData.length;
 
   // Emergency Fund Benchmark:
   // If >= 6 months recorded: Average non-negotiable expenses (Essentials + Debt) * 6
   // Otherwise: Salary * 6 fallback
-  const hasEmergencyAvg = recordedCount >= 6;
+  const hasEmergencyAvg = emergencyRecordedCount >= 6;
   const avgEmergencyExpense = hasEmergencyAvg
     ? Math.round(
-        monthsWithEssentials.reduce((acc, r) => acc + (r.nonNegotiableCosts > 0 ? r.nonNegotiableCosts : r.salary * 0.55), 0) /
-          recordedCount
+        monthsWithEmergencyData.reduce((acc, r) => acc + r.nonNegotiableCosts, 0) /
+          emergencyRecordedCount
       )
     : 0;
+
+  const monthsWithLivingData = list.filter((r) => r.livingExpenses > 0);
+  const livingRecordedCount = monthsWithLivingData.length;
 
   // FIRE Number Benchmark:
   // If >= 12 months recorded: 25x Annual Living Expenses (Avg Monthly Living Expenses * 12 * 25)
   // Otherwise: Salary * 120 (10x Annual Salary milestone fallback)
-  const hasFireAvg = recordedCount >= 12;
+  const hasFireAvg = livingRecordedCount >= 12;
   const avgLivingExpense = hasFireAvg
     ? Math.round(
-        monthsWithEssentials.reduce((acc, r) => acc + (r.livingExpenses > 0 ? r.livingExpenses : r.salary * 0.60), 0) /
-          recordedCount
+        monthsWithLivingData.reduce((acc, r) => acc + r.livingExpenses, 0) /
+          livingRecordedCount
       )
     : 0;
 

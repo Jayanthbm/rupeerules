@@ -80,7 +80,7 @@ export function getSyncedSnapshot() {
   try {
     const raw = localStorage.getItem(SYNCED_SNAPSHOT_KEY);
     return raw ? JSON.parse(raw) : {};
-  } catch (err) {
+  } catch {
     return {};
   }
 }

@@ -49,6 +49,16 @@ describe("calculateHealthScore", () => {
     const score = calculateHealthScore([rule(2, "6000", 6000, 5000)]);
     expect(score).toBe(60);
   });
+
+  it("scores zero guilt-free spending at 100", () => {
+    const score = calculateHealthScore([rule(2, "0", 0, 5000)]);
+    expect(score).toBe(100);
+  });
+
+  it("respects an explicit salary argument for deficit caps", () => {
+    const score = calculateHealthScore([rule(1, "60000", 60000, 55000)], 50000);
+    expect(score).toBeLessThanOrEqual(35);
+  });
 });
 
 describe("getHealthStatus", () => {

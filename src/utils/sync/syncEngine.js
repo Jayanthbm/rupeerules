@@ -1,7 +1,7 @@
 import { getSupabaseClient } from "./supabaseClient";
-import { getSyncState, saveSyncState, markDirtyKeys, clearDirtyKeys, getSyncedSnapshot, saveSyncedSnapshot } from "./storePersistence";
-import { loadAllData, saveAllData, cleanBreakdownItems, cleanActuals } from "../storage";
-import { loadGoalsData, saveGoalsData } from "../goals";
+import { getSyncState, saveSyncState, clearDirtyKeys, getSyncedSnapshot, saveSyncedSnapshot } from "./storePersistence";
+import { loadAllData, saveAllData, cleanBreakdownItems, cleanActuals, STORAGE_KEY } from "../storage";
+import { loadGoalsData, saveGoalsData, clearGoalsData } from "../goals";
 
 /**
  * Pure LWW (Last-Write-Wins) union merge between local months and remote month rows
@@ -23,12 +23,15 @@ export function mergeMonths(localMonths = {}, remoteRows = []) {
 
     if (!local) {
       // Remote only -> insert to local
+      const remoteTime = typeof remote.client_updated_at === "number"
+        ? remote.client_updated_at
+        : new Date(remote.updated_at).getTime() || Date.now();
       mergedMonths[key] = {
         salary: Number(remote.salary) || 0,
         actuals: remote.actuals || {},
         items: remote.items || {},
         isLocked: remote.is_locked !== null && remote.is_locked !== undefined ? Boolean(remote.is_locked) : undefined,
-        updatedAt: new Date(remote.updated_at).getTime() || Date.now(),
+        updatedAt: remoteTime,
       };
     } else {
       // Both exist -> compare timestamps (Server updated_at / client_updated_at vs local updatedAt)
@@ -122,12 +125,14 @@ export async function performFullSync(onReloadStore) {
     // 4. Merge & sync Goals row
     const localGoals = loadGoalsData();
     if (remoteGoals?.data) {
-      const remoteTime = new Date(remoteGoals.updated_at).getTime() || 0;
+      const remoteTime = typeof remoteGoals.client_updated_at === "number"
+        ? remoteGoals.client_updated_at
+        : new Date(remoteGoals.updated_at).getTime() || 0;
       const localTime = localGoals.updatedAt || 0;
 
       if (remoteTime > localTime) {
         saveGoalsData({ ...remoteGoals.data, updatedAt: remoteTime });
-      } else if (localTime > remoteTime || !remoteGoals) {
+      } else if (localTime > remoteTime) {
         // Push local goals to cloud
         await client.from("rupee_rules_goals").upsert({
           user_id: userId,
@@ -160,8 +165,8 @@ export async function performFullSync(onReloadStore) {
         user_id: userId,
         month_key: key,
         salary: salaryVal,
-        actuals: monthData.actuals || {},
-        items: monthData.items || {},
+        actuals: cleanActuals(monthData.actuals || {}),
+        items: cleanBreakdownItems(monthData.items || {}, true),
         is_locked: Boolean(monthData.isLocked),
         client_updated_at: typeof monthData.updatedAt === "number" ? monthData.updatedAt : Date.now(),
       };
@@ -226,6 +231,7 @@ export async function forceReSyncFromCloud(onReloadStore) {
     const updatedStore = { ...localStore, months: freshMonths };
 
     saveAllData(updatedStore);
+    saveSyncedSnapshot(freshMonths);
     saveSyncState({ dirtyKeys: [], lastSyncedAt: Date.now() });
 
     if (typeof onReloadStore === "function") {
@@ -263,8 +269,8 @@ export async function clearDatabaseAndLocal() {
   }
 
   // 3. Clear local storage
-  localStorage.removeItem("rupeerules_store_v2");
-  localStorage.removeItem("rupeerules_goals_v1");
+  localStorage.removeItem(STORAGE_KEY);
+  clearGoalsData();
   saveSyncState({ dirtyKeys: [], clearedAt: Date.now() });
 }
 
@@ -303,7 +309,7 @@ export async function pushLocalToCloud(targetMonthKey) {
         if (salaryVal <= 0) continue;
 
         const cleanedItems = cleanBreakdownItems(monthData.items || {}, true);
-        const cleanedActuals = monthData.actuals || {};
+        const cleanedActuals = cleanActuals(monthData.actuals || {});
 
         const payload = {
           user_id: userId,

@@ -1,15 +1,16 @@
 /** Calculate an overall financial health score (0-100) based on how well
  *  the user is following their money rules and staying within total monthly salary budget. */
-export function calculateHealthScore(rules) {
+export function calculateHealthScore(rules, explicitSalary) {
   if (!rules || rules.length === 0) return 0;
 
   let totalScore = 0;
   let count = 0;
 
-  // Calculate total monthly salary (derived from any rule's recommended amount)
-  // Essential rule (id: 1) recommended = 0.55 * salary
+  // Prefer explicit salary when provided; otherwise derive from Essential rule (id: 1 = 55% of salary)
   const essentialRule = rules.find((r) => r.id === 1);
-  const salary = essentialRule && essentialRule.recommended > 0 ? essentialRule.recommended / 0.55 : 0;
+  const salary = typeof explicitSalary === "number" && explicitSalary > 0
+    ? explicitSalary
+    : (essentialRule && essentialRule.recommended > 0 ? essentialRule.recommended / 0.55 : 0);
 
   // Calculate total monthly spending across rules 1 to 5 (Monthly Outflows)
   let totalMonthlyOutflow = 0;
@@ -41,23 +42,14 @@ export function calculateHealthScore(rules) {
       }
     } else if (rule.id === 2) {
       // Guilt-free money - ceiling rule with progressive penalty
-      if (actual > 0 && actual <= recommended) {
+      if (actual <= recommended) {
         ruleScore = 100;
-      } else if (actual > recommended) {
+      } else {
         const overPercent = recommended > 0 ? ((actual - recommended) / recommended) * 100 : 50;
         ruleScore = Math.max(0, 100 - overPercent * 2);
-      } else {
-        ruleScore = 50;
       }
-    } else if (rule.id === 3 || rule.id === 5) {
-      // Debt / Long-term investing rules - should meet or exceed target
-      if (actual >= recommended) {
-        ruleScore = 100;
-      } else {
-        ruleScore = Math.round((actual / recommended) * 100);
-      }
-    } else if (rule.id === 4) {
-      // Short-term savings
+    } else if (rule.id === 3 || rule.id === 4 || rule.id === 5) {
+      // Debt / Short-term goals / Long-term investing rules - should meet or exceed target
       if (actual >= recommended) {
         ruleScore = 100;
       } else {
@@ -92,7 +84,7 @@ export function calculateHealthScore(rules) {
     const overbudgetAmount = totalMonthlyOutflow - salary;
     const overbudgetPercent = (overbudgetAmount / salary) * 100;
 
-    let maxCap = 100;
+    let maxCap;
     if (overbudgetPercent > 15) {
       maxCap = 35; // Severe overbudget deficit (>15% over salary)
     } else if (overbudgetPercent > 5) {

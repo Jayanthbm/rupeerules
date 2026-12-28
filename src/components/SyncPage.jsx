@@ -24,18 +24,24 @@ export default function SyncPage({ onReloadStore }) {
 
   // Initialize client and session check & auto-refresh syncState
   useEffect(() => {
-    setSyncState(getSyncState());
-    if (isConfigured) {
-      const client = getSupabaseClient();
-      if (client) {
-        client.auth.getUser().then(({ data, error }) => {
-          if (data?.user) {
-            setUser(data.user);
-            checkSchema();
-          }
-        });
+    if (!isConfigured) return;
+    const client = getSupabaseClient();
+    if (!client) return;
+
+    let cancelled = false;
+    client.auth.getUser().then(async ({ data }) => {
+      if (cancelled || !data?.user) return;
+      setUser(data.user);
+      setLoading(true);
+      const status = await probeSupabaseSchema();
+      if (!cancelled) {
+        setSchemaStatus(status);
+        setLoading(false);
       }
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [isConfigured]);
 
   const handleSyncNow = async () => {

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getSupabaseCredentials, getSyncState, saveSyncState } from "./storePersistence";
+import { getSupabaseCredentials } from "./storePersistence";
 
 let supabaseInstance = null;
 

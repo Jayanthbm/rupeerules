@@ -48,7 +48,10 @@ export default function MoneyRulesCalculator() {
     toggleMonthLock,
   } = useMoneyRules();
 
-  const [syncStatus, setSyncStatus] = useState("synced"); // 'synced' | 'syncing' | 'offline'
+  const [syncStatus, setSyncStatus] = useState(() => {
+    const lastSync = getSyncState().lastSyncedAt || 0;
+    return Date.now() - lastSync > FIFTEEN_MINS_MS ? "syncing" : "synced";
+  }); // 'synced' | 'syncing' | 'offline'
 
   // 1. Pull from cloud on App Load if last sync was > 15 mins ago
   useEffect(() => {
@@ -57,7 +60,6 @@ export default function MoneyRulesCalculator() {
     const now = Date.now();
 
     if (now - lastSync > FIFTEEN_MINS_MS) {
-      setSyncStatus("syncing");
       performFullSync(reloadFromStore).then((res) => {
         setSyncStatus(res.success ? "synced" : "offline");
       });

@@ -81,4 +81,16 @@ describe("computeReportsData", () => {
     expect(report.activeMonthCount).toBe(1);
     expect(report.totalTrackedSpending).toBe(50000);
   });
+
+  it("excludes salary-only months without expenses from adaptive averages", () => {
+    const months = {};
+    for (let i = 1; i <= 5; i++) {
+      months[`2026-0${i}`] = month(100000, { 1: 50000, 3: 10000 });
+    }
+    // 6th month has salary only — no expenses recorded
+    months["2026-06"] = month(100000, {});
+    const report = computeReportsData(months);
+    expect(report.hasEmergencyAvg).toBe(false);
+    expect(report.avgEmergencyExpense).toBe(0);
+  });
 });

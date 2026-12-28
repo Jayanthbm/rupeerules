@@ -170,7 +170,7 @@ function reducer(state, action) {
         delete copiedActuals[ruleId];
       }
 
-      // Copy breakdown items: keep labels/names, but set amounts to "" for Rules 1-5
+      // Copy breakdown items: keep labels/names, but reset amounts to 0 for Rules 1-5
       let items = JSON.parse(JSON.stringify(source.items || {}));
       for (let ruleId = 1; ruleId <= 5; ruleId++) {
         if (Array.isArray(items[ruleId])) {
@@ -207,15 +207,13 @@ function reducer(state, action) {
       const cleaned = stripFormatting(action.value);
       const value = Number(cleaned);
       if (!Number.isNaN(value) && value > 0) {
-        const changed = value !== state.salary;
         return {
           ...state,
           salary: value,
-          actuals: changed ? {} : state.actuals,
         };
       }
       if (action.value.trim() !== "") {
-        return { ...state, salary: 0, actuals: {} };
+        return { ...state, salary: 0 };
       }
       return state;
     }
@@ -357,6 +355,7 @@ function syncEmergencyToFire(efAmount, breakdowns) {
     name: "Emergency Fund (Liquid Reserves)",
     amount: efAmount > 0 ? efAmount : "",
     isLinked: true,
+    isFixed: true,
   };
   const updatedFireItems = hasEmergencyRow
     ? fireItems.map((it) => (it.id === "w3_emergency" ? emergencyRow : it))
