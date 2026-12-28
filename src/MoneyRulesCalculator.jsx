@@ -2,7 +2,6 @@ import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useDarkMode } from "./hooks/useDarkMode";
 import { useMoneyRules } from "./hooks/useMoneyRules";
 import { performFullSync, pushLocalToCloud } from "./utils/sync/syncEngine";
-import { getSyncState } from "./utils/sync/storePersistence";
 import Header from "./components/Header";
 import MonthPicker from "./components/MonthPicker";
 import SalaryInput from "./components/SalaryInput";
@@ -15,7 +14,7 @@ const GoalsSection = lazy(() => import("./components/GoalsSection"));
 const ReportsPage = lazy(() => import("./components/ReportsPage"));
 const SyncPage = lazy(() => import("./components/SyncPage"));
 
-const FIFTEEN_MINS_MS = 15 * 60 * 1000;
+const TAB_FOCUS_SYNC_COOLDOWN_MS = 60 * 1000;
 
 export default function MoneyRulesCalculator() {
   const [darkMode, setDarkMode] = useDarkMode();
@@ -49,22 +48,36 @@ export default function MoneyRulesCalculator() {
     toggleMonthLock,
   } = useMoneyRules();
 
-  const [syncStatus, setSyncStatus] = useState(() => {
-    const lastSync = getSyncState().lastSyncedAt || 0;
-    return Date.now() - lastSync > FIFTEEN_MINS_MS ? "syncing" : "synced";
-  }); // 'synced' | 'syncing' | 'offline'
+  const [syncStatus, setSyncStatus] = useState("syncing"); // 'synced' | 'syncing' | 'offline'
 
-  // 1. Pull from cloud on App Load if last sync was > 15 mins ago
+  // 1. Always pull from cloud on App Load / refresh (and on tab return after cooldown)
   useEffect(() => {
-    const syncState = getSyncState();
-    const lastSync = syncState.lastSyncedAt || 0;
-    const now = Date.now();
+    let lastCheck = Date.now();
+    let cancelled = false;
 
-    if (now - lastSync > FIFTEEN_MINS_MS) {
+    const runPull = () => {
+      setSyncStatus("syncing");
       performFullSync(reloadFromStore).then((res) => {
-        setSyncStatus(res.success ? "synced" : "offline");
+        if (!cancelled) {
+          setSyncStatus(res.success ? "synced" : "offline");
+        }
       });
-    }
+    };
+
+    runPull();
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastCheck > TAB_FOCUS_SYNC_COOLDOWN_MS) {
+        lastCheck = Date.now();
+        runPull();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [reloadFromStore]);
 
   // 2. Silent background push (Local -> Cloud) on store edit (debounced 2s)
