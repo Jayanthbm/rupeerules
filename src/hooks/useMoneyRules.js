@@ -3,6 +3,7 @@ import { ALL_RULES, DEFAULT_EMERGENCY_GROUP } from "../rules";
 import { formatSalaryInput, stripFormatting, formatMoney } from "../utils/formatters";
 import { computeReportsData } from "../utils/reports";
 import { GOLD_SNAPSHOT_FIELDS } from "../utils/goldRate";
+import { markDirtyKeys } from "../utils/sync/storePersistence";
 import {
   loadAllData,
   saveAllData,
@@ -337,6 +338,7 @@ export function reducer(state, action) {
       };
 
       saveAllData(newStore);
+      markDirtyKeys(activeM);
       return {
         ...state,
         store: newStore,
@@ -392,8 +394,9 @@ export function useMoneyRules() {
   const [activeTab, setActiveTab] = useState("spending");
   const monthlySalary = salaryTextBuffer !== null ? salaryTextBuffer : (salary > 0 ? formatSalaryInput(salary) : "");
 
-  // Keep ref to skip persistence on the very first render
+  // Keep refs to skip persistence on initial mount and pure month switches
   const isInitialMount = useRef(true);
+  const lastPersistedMonthRef = useRef(activeMonth);
 
   const switchMonth = useCallback((targetMonth) => {
     const loadedStore = loadAllData();
@@ -439,10 +442,16 @@ export function useMoneyRules() {
     };
   }, [salary, salaryTransition]);
 
-  // Persist current month data to local storage on changes
+  // Persist current month data to local storage on actual edits (not month switches)
   useEffect(() => {
     if (isInitialMount.current) {
       isInitialMount.current = false;
+      lastPersistedMonthRef.current = activeMonth;
+      return;
+    }
+
+    if (lastPersistedMonthRef.current !== activeMonth) {
+      lastPersistedMonthRef.current = activeMonth;
       return;
     }
 
@@ -461,7 +470,10 @@ export function useMoneyRules() {
       },
     };
     saveAllData({ ...loaded, months: updatedMonths });
-  }, [salary, actuals, breakdownItems]);
+    if (Number(salary) > 0) {
+      markDirtyKeys(activeM);
+    }
+  }, [activeMonth, salary, actuals, breakdownItems]);
 
   const handleSalaryChange = useCallback((value) => {
     setSalaryTextBuffer(value);

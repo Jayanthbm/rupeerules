@@ -68,9 +68,10 @@ export default function MoneyRulesCalculator() {
   }, [reloadFromStore]);
 
   // 2. Silent background push (Local -> Cloud) on store edit (debounced 2s)
-  // Skips initial render and pure month switches so only actual edits schedule a push.
+  // Flushes any pending push immediately when switching months so previous-month edits aren't lost.
   const isFirstRender = useRef(true);
   const lastPushedMonthRef = useRef(activeMonth);
+  const pendingPushMonthRef = useRef(null);
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
@@ -78,12 +79,22 @@ export default function MoneyRulesCalculator() {
       return;
     }
     if (lastPushedMonthRef.current !== activeMonth) {
+      const monthToFlush = pendingPushMonthRef.current;
+      pendingPushMonthRef.current = null;
       lastPushedMonthRef.current = activeMonth;
+      if (monthToFlush) {
+        pushLocalToCloud(monthToFlush).then((res) => {
+          setSyncStatus(res.success ? "synced" : "offline");
+        });
+      }
       return;
     }
+    pendingPushMonthRef.current = activeMonth;
     setSyncStatus("syncing");
+    const monthForPush = activeMonth;
     const timer = setTimeout(async () => {
-      const res = await pushLocalToCloud(activeMonth);
+      pendingPushMonthRef.current = null;
+      const res = await pushLocalToCloud(monthForPush);
       setSyncStatus(res.success ? "synced" : "offline");
     }, 2000);
 

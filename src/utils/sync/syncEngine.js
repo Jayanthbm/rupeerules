@@ -167,7 +167,7 @@ export async function performFullSync(onReloadStore) {
         salary: salaryVal,
         actuals: cleanActuals(monthData.actuals || {}),
         items: cleanBreakdownItems(monthData.items || {}, true),
-        is_locked: Boolean(monthData.isLocked),
+        is_locked: typeof monthData.isLocked === "boolean" ? monthData.isLocked : null,
         client_updated_at: typeof monthData.updatedAt === "number" ? monthData.updatedAt : Date.now(),
       };
 
@@ -317,15 +317,18 @@ export async function pushLocalToCloud(targetMonthKey) {
           salary: salaryVal,
           actuals: cleanedActuals,
           items: cleanedItems,
-          is_locked: Boolean(monthData.isLocked),
+          is_locked: typeof monthData.isLocked === "boolean" ? monthData.isLocked : null,
           client_updated_at: typeof monthData.updatedAt === "number" ? monthData.updatedAt : Date.now(),
         };
 
         // Deep equality check against local synced snapshot: skip push if unchanged
+        // Normalize is_locked / isLocked because pull snapshots use camelCase while push snapshots use snake_case
         const synced = syncedSnapshotMap[key];
         if (synced) {
+          const syncedLockedRaw = synced.is_locked !== undefined ? synced.is_locked : synced.isLocked;
+          const syncedLocked = typeof syncedLockedRaw === "boolean" ? syncedLockedRaw : null;
           const isSalarySame = Number(synced.salary) === payload.salary;
-          const isLockedSame = Boolean(synced.is_locked) === payload.is_locked;
+          const isLockedSame = syncedLocked === payload.is_locked;
           const isActualsSame = JSON.stringify(synced.actuals || {}) === JSON.stringify(payload.actuals);
           const isItemsSame = JSON.stringify(synced.items || {}) === JSON.stringify(payload.items);
 
@@ -348,8 +351,9 @@ export async function pushLocalToCloud(targetMonthKey) {
 
         if (pushErr) throw pushErr;
 
-        // Save pushed payload to local synced snapshot cache
+        // Save pushed payload to local synced snapshot cache and clear dirty flags
         saveSyncedSnapshot(updatedSnapshotMap);
+        clearDirtyKeys(payloadsToPush.map((p) => p.month_key));
       }
     }
 

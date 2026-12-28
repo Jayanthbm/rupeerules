@@ -45,4 +45,18 @@ describe("mergeMonths", () => {
     expect(mergedMonths["2026-09"].salary).toBe(110000); // local wins
     expect(dirtyKeysToPush).toEqual(["2026-09"]);
   });
+
+  it("preserves undefined isLocked when remote is_locked is null so past months stay default-locked", () => {
+    const { mergedMonths } = mergeMonths({}, [
+      {
+        month_key: "2026-01",
+        salary: 100000,
+        actuals: {},
+        items: {},
+        is_locked: null,
+        client_updated_at: 1000,
+      },
+    ]);
+    expect(mergedMonths["2026-01"].isLocked).toBeUndefined();
+  });
 });
