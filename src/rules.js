@@ -128,4 +128,12 @@ export const WEALTH_RULES = [
   },
 ];
 
+export const EMERGENCY_FUND_GROUPS = [
+  { key: "fd", label: "Fixed Deposits" },
+  { key: "savings", label: "Savings" },
+  { key: "others", label: "Others" },
+];
+
+export const DEFAULT_EMERGENCY_GROUP = "others";
+
 export const ALL_RULES = [...SPENDING_RULES, ...WEALTH_RULES];

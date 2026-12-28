@@ -167,22 +167,41 @@ export function importBackupJSON(jsonString) {
       };
     }
 
-    if (!monthsData || typeof monthsData !== "object") {
+    if (!monthsData || typeof monthsData !== "object" || Array.isArray(monthsData)) {
       throw new Error("Missing valid financial records in backup");
+    }
+
+    const validatedMonths = {};
+    for (const [key, entry] of Object.entries(monthsData)) {
+      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
+      const sal = Number(entry.salary);
+      if (!Number.isFinite(sal) || sal < 0) continue;
+      validatedMonths[key] = {
+        ...entry,
+        salary: sal,
+        actuals: entry.actuals && typeof entry.actuals === "object" && !Array.isArray(entry.actuals) ? entry.actuals : {},
+        items: entry.items && typeof entry.items === "object" && !Array.isArray(entry.items) ? entry.items : {},
+      };
+    }
+
+    if (Object.keys(validatedMonths).length === 0) {
+      throw new Error("No valid month records found in backup");
     }
 
     const newStore = {
       activeMonth,
-      months: monthsData,
+      months: validatedMonths,
     };
 
     saveAllData(newStore);
 
-    if (parsed.goals && typeof parsed.goals === "object") {
+    if (parsed.goals && typeof parsed.goals === "object" && !Array.isArray(parsed.goals)) {
       saveGoalsData(parsed.goals);
+    } else {
+      clearGoalsData();
     }
 
-    return { success: true, count: Object.keys(monthsData).length };
+    return { success: true, count: Object.keys(validatedMonths).length };
   } catch (err) {
     return { success: false, error: err.message || "Failed to parse import file" };
   }
@@ -193,6 +212,9 @@ export function clearSavedState() {
     localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
     localStorage.removeItem("mrc_darkmode");
+    localStorage.removeItem("mrc_canibuy_state_v1");
+    localStorage.removeItem("rupeerules_sync_state_v1");
+    localStorage.removeItem("rupeerules_synced_snapshot_v1");
     clearGoalsData();
   } catch {
     // Ignore errors

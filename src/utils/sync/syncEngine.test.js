@@ -1,0 +1,48 @@
+import { describe, it, expect } from "vitest";
+import { mergeMonths } from "./syncEngine";
+
+describe("mergeMonths", () => {
+  it("inserts remote-only months preferring client_updated_at", () => {
+    const { mergedMonths, dirtyKeysToPush } = mergeMonths({}, [
+      {
+        month_key: "2026-09",
+        salary: 120000,
+        actuals: { 1: 50000 },
+        items: {},
+        is_locked: true,
+        client_updated_at: 1700000000000,
+        updated_at: "2026-09-20T00:00:00.000Z",
+      },
+    ]);
+
+    expect(mergedMonths["2026-09"].salary).toBe(120000);
+    expect(mergedMonths["2026-09"].updatedAt).toBe(1700000000000);
+    expect(mergedMonths["2026-09"].isLocked).toBe(true);
+    expect(dirtyKeysToPush).toEqual([]);
+  });
+
+  it("marks local-only months dirty to push", () => {
+    const { mergedMonths, dirtyKeysToPush } = mergeMonths(
+      { "2026-10": { salary: 100000, actuals: {}, items: {}, updatedAt: 500 } },
+      []
+    );
+    expect(mergedMonths["2026-10"].salary).toBe(100000);
+    expect(dirtyKeysToPush).toEqual(["2026-10"]);
+  });
+
+  it("resolves conflicts using LWW timestamps", () => {
+    const localMonths = {
+      "2026-08": { salary: 90000, actuals: {}, items: {}, updatedAt: 1000 },
+      "2026-09": { salary: 110000, actuals: {}, items: {}, updatedAt: 3000 },
+    };
+    const remoteRows = [
+      { month_key: "2026-08", salary: 95000, actuals: {}, items: {}, client_updated_at: 2000 },
+      { month_key: "2026-09", salary: 105000, actuals: {}, items: {}, client_updated_at: 2000 },
+    ];
+
+    const { mergedMonths, dirtyKeysToPush } = mergeMonths(localMonths, remoteRows);
+    expect(mergedMonths["2026-08"].salary).toBe(95000); // remote wins
+    expect(mergedMonths["2026-09"].salary).toBe(110000); // local wins
+    expect(dirtyKeysToPush).toEqual(["2026-09"]);
+  });
+});

@@ -965,4 +965,124 @@
   color: var(--mrc-warning);
 }
 
+/* --- Emergency Fund (Rule 7) grouped sub-sections & drag-and-drop --- */
+
+.mrc-ef-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mrc-ef-group {
+  background: var(--mrc-bg);
+  border: 1px solid var(--mrc-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.mrc-ef-group-drop-active {
+  border: 1px dashed var(--rule-color);
+  background: color-mix(in srgb, var(--rule-color) 8%, var(--mrc-bg));
+}
+
+.mrc-ef-group-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--mrc-border);
+}
+
+.mrc-ef-group-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mrc-ef-group-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--mrc-text);
+  letter-spacing: 0.01em;
+}
+
+.mrc-ef-group-count {
+  font-size: 11px;
+  color: var(--mrc-text-muted);
+}
+
+.mrc-ef-group-total {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--rule-color);
+  background: color-mix(in srgb, var(--rule-color) 10%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  user-select: text;
+}
+
+.mrc-ef-empty-drop {
+  font-size: 12px;
+  color: var(--mrc-text-muted);
+  text-align: center;
+  padding: 8px;
+  border: 1px dashed var(--mrc-border);
+  border-radius: 6px;
+}
+
+.mrc-ef-row {
+  cursor: default;
+}
+
+.mrc-ef-row-dragging {
+  opacity: 0.45;
+}
+
+.mrc-ef-drag-handle {
+  color: var(--mrc-text-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 4px 2px;
+  cursor: grab;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+.mrc-ef-drag-handle:active {
+  cursor: grabbing;
+}
+
+.mrc-ef-move-select {
+  display: none;
+  background: var(--mrc-input-bg);
+  border: 1px solid var(--mrc-border);
+  border-radius: 6px;
+  padding: 4px 6px;
+  font-size: 12px;
+  color: var(--mrc-text);
+  font-family: inherit;
+  outline: none;
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .mrc-ef-row {
+    flex-wrap: wrap;
+  }
+
+  .mrc-ef-drag-handle {
+    display: none;
+  }
+
+  .mrc-ef-move-select {
+    display: block;
+    flex: 1 1 120px;
+  }
+}
+
 

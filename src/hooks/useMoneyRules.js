@@ -1,5 +1,5 @@
 import { useReducer, useState, useEffect, useMemo, useCallback, useRef } from "react";
-import { ALL_RULES } from "../rules";
+import { ALL_RULES, DEFAULT_EMERGENCY_GROUP } from "../rules";
 import { formatSalaryInput, stripFormatting, formatMoney } from "../utils/formatters";
 import { computeReportsData } from "../utils/reports";
 import { GOLD_SNAPSHOT_FIELDS } from "../utils/goldRate";
@@ -144,7 +144,7 @@ const ACTIONS = {
   TOGGLE_MONTH_LOCK: "TOGGLE_MONTH_LOCK",
 };
 
-function reducer(state, action) {
+export function reducer(state, action) {
   switch (action.type) {
     case ACTIONS.SWITCH_MONTH: {
       const monthData = action.store.months?.[action.month] || {};
@@ -232,11 +232,20 @@ function reducer(state, action) {
 
     case ACTIONS.UPDATE_ITEM: {
       const currentList = state.breakdownItems[action.ruleId] || [];
-      const updatedList = currentList.map((item) =>
-        item.id === action.itemId
-          ? { ...item, [action.field]: action.field === "amount" ? stripFormatting(action.rawValue) : action.rawValue }
-          : item
-      );
+      const updatedList = currentList.map((item) => {
+        if (item.id !== action.itemId) return item;
+        if (action.patch && typeof action.patch === "object") {
+          const sanitized = { ...action.patch };
+          if ("amount" in sanitized) {
+            sanitized.amount = stripFormatting(sanitized.amount);
+          }
+          return { ...item, ...sanitized };
+        }
+        return {
+          ...item,
+          [action.field]: action.field === "amount" ? stripFormatting(action.rawValue) : action.rawValue,
+        };
+      });
       const { sum, hasAny } = sumList(updatedList);
       const nextBreakdowns = { ...state.breakdownItems, [action.ruleId]: updatedList };
       const nextActuals = {
@@ -257,6 +266,7 @@ function reducer(state, action) {
         id: `custom_${Date.now()}_${crypto.randomUUID().slice(0, 8)}`,
         name: "",
         amount: "",
+        ...(action.ruleId === 7 ? { group: action.group || DEFAULT_EMERGENCY_GROUP } : {}),
       };
       return {
         ...state,
@@ -466,8 +476,12 @@ export function useMoneyRules() {
     dispatch({ type: ACTIONS.UPDATE_ACTUAL, ruleId, cleaned: stripFormatting(rawValue) });
   }, []);
 
-  const updateBreakdownItem = useCallback((ruleId, itemId, field, rawValue) => {
-    dispatch({ type: ACTIONS.UPDATE_ITEM, ruleId, itemId, field, rawValue });
+  const updateBreakdownItem = useCallback((ruleId, itemId, fieldOrPatch, rawValue) => {
+    if (fieldOrPatch && typeof fieldOrPatch === "object") {
+      dispatch({ type: ACTIONS.UPDATE_ITEM, ruleId, itemId, patch: fieldOrPatch });
+    } else {
+      dispatch({ type: ACTIONS.UPDATE_ITEM, ruleId, itemId, field: fieldOrPatch, rawValue });
+    }
   }, []);
 
   const addBreakdownItem = useCallback((ruleId) => {

@@ -1,18 +1,19 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useDarkMode } from "./hooks/useDarkMode";
 import { useMoneyRules } from "./hooks/useMoneyRules";
 import { performFullSync, pushLocalToCloud } from "./utils/sync/syncEngine";
 import { getSyncState } from "./utils/sync/storePersistence";
 import Header from "./components/Header";
-import CanIBuySection from "./components/CanIBuySection";
-import GoalsSection from "./components/GoalsSection";
 import MonthPicker from "./components/MonthPicker";
 import SalaryInput from "./components/SalaryInput";
 import EmptyState from "./components/EmptyState";
 import RulesTabSection from "./components/RulesTabSection";
-import ReportsPage from "./components/ReportsPage";
-import SyncPage from "./components/SyncPage";
 import BackupModal from "./components/BackupModal";
+
+const CanIBuySection = lazy(() => import("./components/CanIBuySection"));
+const GoalsSection = lazy(() => import("./components/GoalsSection"));
+const ReportsPage = lazy(() => import("./components/ReportsPage"));
+const SyncPage = lazy(() => import("./components/SyncPage"));
 
 const FIFTEEN_MINS_MS = 15 * 60 * 1000;
 
@@ -67,11 +68,17 @@ export default function MoneyRulesCalculator() {
   }, [reloadFromStore]);
 
   // 2. Silent background push (Local -> Cloud) on store edit (debounced 2s)
-  // Does NOT reload React state, ensuring input focus, item creation, and lock status stay 100% stable
+  // Skips initial render and pure month switches so only actual edits schedule a push.
   const isFirstRender = useRef(true);
+  const lastPushedMonthRef = useRef(activeMonth);
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false;
+      lastPushedMonthRef.current = activeMonth;
+      return;
+    }
+    if (lastPushedMonthRef.current !== activeMonth) {
+      lastPushedMonthRef.current = activeMonth;
       return;
     }
     setSyncStatus("syncing");
@@ -99,28 +106,35 @@ export default function MoneyRulesCalculator() {
       />
 
       {currentView === "reports" ? (
-        <ReportsPage
-          store={store}
-          onBackToCalculator={() => setCurrentView("calculator")}
-        />
+        <Suspense fallback={null}>
+          <ReportsPage
+            store={store}
+            onBackToCalculator={() => setCurrentView("calculator")}
+          />
+        </Suspense>
       ) : currentView === "canibuy" ? (
-        <CanIBuySection
-          salary={salary}
-          salaryTransition={salaryTransition}
-          actuals={actuals}
-          emergencyFundTarget={ruleMap?.[7]?.recommended || 0}
-          avgEmiSurplus={salaryTransition * 0.2}
-        />
+        <Suspense fallback={null}>
+          <CanIBuySection
+            salary={salary}
+            salaryTransition={salaryTransition}
+            actuals={actuals}
+            emergencyFundTarget={ruleMap?.[7]?.recommended || 0}
+          />
+        </Suspense>
       ) : currentView === "goals" ? (
-        <GoalsSection
-          salary={salaryTransition}
-          actuals={actuals}
-          breakdownItems={breakdownItems}
-          storeMonths={store?.months || {}}
-          onNavigateToCalculator={() => setCurrentView("calculator")}
-        />
+        <Suspense fallback={null}>
+          <GoalsSection
+            salary={salaryTransition}
+            actuals={actuals}
+            breakdownItems={breakdownItems}
+            storeMonths={store?.months || {}}
+            onNavigateToCalculator={() => setCurrentView("calculator")}
+          />
+        </Suspense>
       ) : currentView === "sync" ? (
-        <SyncPage onReloadStore={reloadFromStore} />
+        <Suspense fallback={null}>
+          <SyncPage onReloadStore={reloadFromStore} />
+        </Suspense>
       ) : (
         <>
           <MonthPicker

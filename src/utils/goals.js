@@ -124,38 +124,48 @@ export function computeGoalStatuses(goalsData, actuals, breakdownItems, salary, 
     totalHouseEmi += Number(h.remainingEmi) || 0;
   });
 
-  // Calculate Average Emergency Expense across months with salary > 0
-  let totalEfExpenses = 0;
+  // Calculate average monthly living expenses (Rules 1-3) across months with recorded expenses
+  let totalMonthlyExpenses = 0;
   let validMonthsCount = 0;
   Object.values(storeMonths).forEach(m => {
-    if (m && Number(m.salary) > 0) {
-      const mEf = Number(m.actuals && m.actuals[7]) || 0;
-      totalEfExpenses += mEf;
-      validMonthsCount++;
+    if (m && Number(m.salary) > 0 && m.actuals) {
+      const mExpense =
+        (Number(m.actuals[1]) || 0) +
+        (Number(m.actuals[2]) || 0) +
+        (Number(m.actuals[3]) || 0);
+      if (mExpense > 0) {
+        totalMonthlyExpenses += mExpense;
+        validMonthsCount++;
+      }
     }
   });
 
-  // Fallback to salary if no valid months found or total expense is 0
-  const isAvgUsed = validMonthsCount > 0 && totalEfExpenses > 0;
-  let avgEmergencyExpense = isAvgUsed
-    ? totalEfExpenses / validMonthsCount
+  // Fallback to salary if no valid months with expenses are found
+  const isAvgUsed = validMonthsCount > 0 && totalMonthlyExpenses > 0;
+  const avgEmergencyExpense = isAvgUsed
+    ? totalMonthlyExpenses / validMonthsCount
     : (Number(salary) || 0);
   const expenseSource = isAvgUsed
     ? `${validMonthsCount}-month average`
     : 'current salary fallback';
 
-  // Total Assets & Net Worth
-  const totalAssets = efActual + fireActual + totalHouseValue;
+  // Total Assets & Net Worth (avoid double-counting Emergency Fund already synced into Rule 8)
+  const emergencyRow = rule8Items.find(item => item.id === 'w3_emergency');
+  const syncedEmergencyInFire = emergencyRow ? (Number(emergencyRow.amount) || 0) : 0;
+  const nonEmergencyFire = syncedEmergencyInFire > 0
+    ? Math.max(fireActual - syncedEmergencyInFire, 0)
+    : fireActual;
+  const totalAssets = efActual + nonEmergencyFire + totalHouseValue;
   const netWorth = totalAssets - totalHouseEmi;
 
   // G1: ₹1L Emergency Fund
   const g1Done = efActual >= 100000;
   const g1Progress = Math.min(efActual / 100000, 1);
 
-  // G10: Zero EMI
-  // Check if user has entered data (salary > 0 and actuals present)
-  const hasMonthData = (Number(salary) > 0 && Object.keys(actuals).length > 0) || validMonthsCount > 0;
-  const g10Done = hasMonthData && emiActual === 0;
+  // G10: Zero EMI (requires explicit Rule 6 entry of 0 for the active month)
+  const hasExplicitEmiEntry =
+    actuals?.[6] !== undefined && actuals?.[6] !== "" && actuals?.[6] !== null;
+  const g10Done = Number(salary) > 0 && hasExplicitEmiEntry && emiActual === 0;
   const g10Progress = g10Done ? 1 : 0;
 
   // G2: ₹10L Portfolio

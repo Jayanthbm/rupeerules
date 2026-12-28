@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import NumberTicker from "./NumberTicker";
 import GoldHoldingRow from "./GoldHoldingRow";
+import EmergencyFundGroups from "./EmergencyFundGroups";
 import { CURRENCY, formatMoney, badgeLabel } from "../utils/formatters";
 import { getRuleFeedback } from "../utils/feedback";
 import { projectFireMonths, formatFireYears } from "../utils/fireProjection";
@@ -171,7 +172,17 @@ export default function RuleCard({
 
             {!isBreakdownCollapsed && (
               <>
-                <div className="mrc-breakdown-list">
+                {rule.id === 7 ? (
+                  <EmergencyFundGroups
+                    items={currentBreakdownList}
+                    ruleId={rule.id}
+                    isLocked={isLocked}
+                    onUpdateBreakdownItem={onUpdateBreakdownItem}
+                    onRemoveBreakdownItem={onRemoveBreakdownItem}
+                    onAmountBlur={handleAmountBlur}
+                  />
+                ) : (
+                  <div className="mrc-breakdown-list">
                   {currentBreakdownList.map((subItem) => {
                     const isLinkedItem = subItem.isLinked || subItem.id === "w3_emergency";
                     const isGoldHolding =
@@ -238,7 +249,8 @@ export default function RuleCard({
                       </div>
                     );
                   })}
-                </div>
+                  </div>
+                )}
 
                 <div className="mrc-breakdown-footer">
                   {!isLocked && (

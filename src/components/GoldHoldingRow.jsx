@@ -47,14 +47,16 @@ export default function GoldHoldingRow({
   // edit state is re-seeded from the stored item on every mount.)
   const autoRefreshedRef = useRef(false);
 
-  /** Push a full gold snapshot (amount + rate metadata) — the only path that changes the ₹ value. */
+  /** Push a full gold snapshot atomically in a single update — the only path that changes the ₹ value. */
   const applySnapshot = (grams, snapshotPurity, entry) => {
     const value = computeGoldValue(grams, entry.ratePerGram);
-    onUpdateBreakdownItem(ruleId, subItem.id, "amount", String(value));
-    onUpdateBreakdownItem(ruleId, subItem.id, "ratePerGram", entry.ratePerGram);
-    onUpdateBreakdownItem(ruleId, subItem.id, "rateAt", entry.rateAt);
-    onUpdateBreakdownItem(ruleId, subItem.id, "grams", String(grams));
-    onUpdateBreakdownItem(ruleId, subItem.id, "purity", snapshotPurity);
+    onUpdateBreakdownItem(ruleId, subItem.id, {
+      amount: String(value),
+      ratePerGram: entry.ratePerGram,
+      rateAt: entry.rateAt,
+      grams: String(grams),
+      purity: snapshotPurity,
+    });
     if (typeof onSortBreakdownItems === "function") {
       onSortBreakdownItems(ruleId);
     }
