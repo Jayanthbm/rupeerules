@@ -3,6 +3,7 @@ import { computeReportsData } from "../utils/reports";
 import WealthBenchmarkGraph from "./WealthBenchmarkGraph";
 import SpendingTrendsGraph from "./SpendingTrendsGraph";
 import MultiMonthLedgerTable from "./MultiMonthLedgerTable";
+import NetWorthTrendCard from "./NetWorthTrendCard";
 
 export default function ReportsPage({ onBackToCalculator, store }) {
   const [selectedMetric, setSelectedMetric] = useState("emergencyFund");
@@ -75,6 +76,12 @@ export default function ReportsPage({ onBackToCalculator, store }) {
         </div>
       ) : (
         <div className="mrc-reports-container">
+          {/* 0. Net Worth Trend Line */}
+          <NetWorthTrendCard
+            filteredBreakdowns={filteredBreakdowns}
+            selectedYear={selectedYear}
+          />
+
           {/* 1. Wealth & Obligations Milestone Benchmark Graph */}
           <WealthBenchmarkGraph
             selectedMetric={selectedMetric}

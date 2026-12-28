@@ -67,6 +67,21 @@ export default function RuleCard({
     return `At ${formatMoney(fireProjection.monthlyInvestment)}/mo (${source}) and ~12% CAGR, you'd reach this target in ${label}.`;
   }, [fireProjection]);
 
+  const efCoverage = useMemo(() => {
+    if (rule.id !== 7 || item.actual <= 0) return null;
+    const livingActual =
+      (ruleMap?.[1]?.actual || 0) +
+      (ruleMap?.[2]?.actual || 0) +
+      (ruleMap?.[3]?.actual || 0);
+    const monthlyBaseline = livingActual > 0 ? livingActual : (item.recommended > 0 ? item.recommended / 6 : 0);
+    if (monthlyBaseline <= 0) return null;
+    const months = item.actual / monthlyBaseline;
+    return {
+      months: months.toFixed(1),
+      source: livingActual > 0 ? "living expenses" : "baseline budget",
+    };
+  }, [rule.id, item.actual, item.recommended, ruleMap]);
+
   return (
     <li className="mrc-rule" style={{ "--rule-color": rule.color, "--rule-bg": rule.bg }}>
       <div className="mrc-rule-head">
@@ -375,6 +390,15 @@ export default function RuleCard({
                   )}
                 </>
               )}
+            </div>
+          </div>
+        )}
+
+        {rule.id === 7 && efCoverage && (
+          <div className="mrc-fire-estimate">
+            <div className="mrc-fire-badge">🛡️ Coverage</div>
+            <div className="mrc-fire-text">
+              Covers <strong>{efCoverage.months} months</strong> of {efCoverage.source}.
             </div>
           </div>
         )}
