@@ -1085,4 +1085,205 @@
   }
 }
 
+.mrc-ef-group-header-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mrc-ef-add-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--rule-color);
+  background: transparent;
+  color: var(--rule-color);
+  border-radius: 5px;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+
+.mrc-ef-add-btn:hover {
+  background: color-mix(in srgb, var(--rule-color) 14%, transparent);
+}
+
+.mrc-ef-split-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mrc-ef-split-bar {
+  display: flex;
+  height: 8px;
+  width: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--mrc-border);
+}
+
+.mrc-ef-split-seg {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+
+.mrc-ef-split-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--mrc-text-muted);
+}
+
+.mrc-ef-split-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.mrc-ef-split-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* --- Header Sync Status Popover --- */
+
+.mrc-sync-popover-anchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.mrc-sync-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 220px;
+  background: var(--mrc-bg);
+  border: 1px solid var(--mrc-border);
+  border-radius: 10px;
+  padding: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+  z-index: 200;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mrc-sync-popover-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mrc-sync-popover-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--mrc-text);
+}
+
+.mrc-sync-popover-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.mrc-sync-popover-time {
+  font-size: 11px;
+  color: var(--mrc-text-muted);
+}
+
+.mrc-sync-popover-meta {
+  font-size: 12px;
+  color: var(--mrc-text-muted);
+}
+
+.mrc-sync-popover-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.mrc-sync-popover-btn {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 6px;
+  border: 1px solid var(--mrc-border);
+  background: transparent;
+  color: var(--mrc-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mrc-sync-popover-btn:hover:not(:disabled) {
+  background: var(--mrc-bg-tertiary);
+}
+
+.mrc-sync-popover-btn-primary {
+  background: var(--mrc-accent);
+  border-color: var(--mrc-accent);
+  color: #ffffff;
+}
+
+.mrc-sync-popover-btn-primary:hover:not(:disabled) {
+  opacity: 0.9;
+  background: var(--mrc-accent);
+}
+
+.mrc-sync-popover-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* --- Undo Delete Toast --- */
+
+.mrc-undo-toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--mrc-bg);
+  color: var(--mrc-text);
+  border: 1px solid var(--mrc-border);
+  border-radius: 10px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 13px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.3);
+  z-index: 1000;
+}
+
+.mrc-undo-toast-btn {
+  background: var(--mrc-accent);
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mrc-undo-toast-close {
+  background: transparent;
+  border: none;
+  color: var(--mrc-text-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
 

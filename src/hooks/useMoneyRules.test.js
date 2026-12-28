@@ -53,4 +53,26 @@ describe("useMoneyRules reducer", () => {
     expect(gold.ratePerGram).toBe(15000);
     expect(next.actuals[8]).toBe(150000);
   });
+
+  it("restores a removed item at its original index and updates actuals", () => {
+    const state = {
+      store: { activeMonth: "2026-09", months: {} },
+      salary: 100000,
+      actuals: { 1: 40000 },
+      breakdownItems: {
+        1: [{ id: "s1_rent", name: "Rent", amount: "40000" }],
+      },
+    };
+
+    const next = reducer(state, {
+      type: "RESTORE_ITEM",
+      ruleId: 1,
+      index: 0,
+      item: { id: "s1_groceries", name: "Groceries", amount: "10000" },
+    });
+
+    expect(next.breakdownItems[1]).toHaveLength(2);
+    expect(next.breakdownItems[1][0].id).toBe("s1_groceries");
+    expect(next.actuals[1]).toBe(50000);
+  });
 });

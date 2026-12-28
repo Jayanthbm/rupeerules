@@ -1,7 +1,26 @@
 import { loadGoalsData, saveGoalsData, clearGoalsData } from "./goals.js";
+import { sanitizeMonthsMap } from "./validateStore.js";
 
 export const STORAGE_KEY = "rupeerules_store_v2";
 export const LEGACY_STORAGE_KEY = "mrc_state_v1";
+export const LAST_EXPORT_KEY = "rupeerules_last_exported_at";
+export const BACKUP_REMINDER_MS = 30 * 24 * 60 * 60 * 1000;
+
+export function getLastExportedAt() {
+  try {
+    const val = Number(localStorage.getItem(LAST_EXPORT_KEY));
+    return Number.isFinite(val) && val > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isBackupOverdue(hasData = true, now = Date.now()) {
+  if (!hasData) return false;
+  const last = getLastExportedAt();
+  if (!last) return true;
+  return now - last > BACKUP_REMINDER_MS;
+}
 
 /** Format Date object to YYYY-MM string */
 export function getCurrentMonthKey(d = new Date()) {
@@ -138,6 +157,11 @@ export function exportBackupJSON() {
     },
     goals,
   };
+  try {
+    localStorage.setItem(LAST_EXPORT_KEY, String(Date.now()));
+  } catch {
+    // Ignore storage quota errors
+  }
   return JSON.stringify(payload, null, 2);
 }
 
@@ -171,18 +195,7 @@ export function importBackupJSON(jsonString) {
       throw new Error("Missing valid financial records in backup");
     }
 
-    const validatedMonths = {};
-    for (const [key, entry] of Object.entries(monthsData)) {
-      if (!entry || typeof entry !== "object" || Array.isArray(entry)) continue;
-      const sal = Number(entry.salary);
-      if (!Number.isFinite(sal) || sal < 0) continue;
-      validatedMonths[key] = {
-        ...entry,
-        salary: sal,
-        actuals: entry.actuals && typeof entry.actuals === "object" && !Array.isArray(entry.actuals) ? entry.actuals : {},
-        items: entry.items && typeof entry.items === "object" && !Array.isArray(entry.items) ? entry.items : {},
-      };
-    }
+    const validatedMonths = sanitizeMonthsMap(monthsData);
 
     if (Object.keys(validatedMonths).length === 0) {
       throw new Error("No valid month records found in backup");

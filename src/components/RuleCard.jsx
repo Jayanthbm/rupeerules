@@ -178,6 +178,7 @@ export default function RuleCard({
                     ruleId={rule.id}
                     isLocked={isLocked}
                     onUpdateBreakdownItem={onUpdateBreakdownItem}
+                    onAddBreakdownItem={onAddBreakdownItem}
                     onRemoveBreakdownItem={onRemoveBreakdownItem}
                     onAmountBlur={handleAmountBlur}
                   />
@@ -228,7 +229,7 @@ export default function RuleCard({
                             inputMode="decimal"
                             className="mrc-breakdown-amount-input"
                             value={subItem.amount === "" ? "" : String(subItem.amount)}
-                            placeholder="0"
+                            placeholder={subItem.prevAmount > 0 ? `prev: ${formatMoney(subItem.prevAmount)}` : "0"}
                             disabled={isLocked || isLinkedItem}
                             title={isLinkedItem ? "Auto-synced from Emergency Fund rule" : ""}
                             onChange={(e) => onUpdateBreakdownItem(rule.id, subItem.id, "amount", e.target.value)}

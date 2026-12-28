@@ -3,11 +3,18 @@ import { EMERGENCY_FUND_GROUPS } from "../rules";
 import { CURRENCY, formatMoney } from "../utils/formatters";
 import { groupEmergencyItems, normalizeEmergencyGroup } from "../utils/emergencyFund";
 
+const GROUP_COLORS = {
+  fd: "#be185d",
+  savings: "#2563eb",
+  others: "#d97706",
+};
+
 export default function EmergencyFundGroups({
   items,
   ruleId,
   isLocked,
   onUpdateBreakdownItem,
+  onAddBreakdownItem,
   onRemoveBreakdownItem,
   onAmountBlur,
 }) {
@@ -15,6 +22,7 @@ export default function EmergencyFundGroups({
   const [dragOverGroup, setDragOverGroup] = useState(null);
 
   const groups = useMemo(() => groupEmergencyItems(items), [items]);
+  const grandTotal = useMemo(() => groups.reduce((sum, g) => sum + g.total, 0), [groups]);
 
   const handleDragStart = (e, itemId) => {
     if (isLocked) return;
@@ -61,6 +69,36 @@ export default function EmergencyFundGroups({
 
   return (
     <div className="mrc-ef-groups">
+      {grandTotal > 0 && (
+        <div className="mrc-ef-split-wrap" aria-label="Emergency fund liquidity split">
+          <div className="mrc-ef-split-bar">
+            {groups.map((g) => {
+              const pct = (g.total / grandTotal) * 100;
+              if (pct <= 0) return null;
+              return (
+                <div
+                  key={g.key}
+                  className="mrc-ef-split-seg"
+                  style={{ width: `${pct.toFixed(1)}%`, backgroundColor: GROUP_COLORS[g.key] }}
+                  title={`${g.label}: ${formatMoney(g.total)} (${Math.round(pct)}%)`}
+                />
+              );
+            })}
+          </div>
+          <div className="mrc-ef-split-legend">
+            {groups.map((g) => {
+              const pct = Math.round((g.total / grandTotal) * 100);
+              return (
+                <span key={g.key} className="mrc-ef-split-item">
+                  <span className="mrc-ef-split-dot" style={{ backgroundColor: GROUP_COLORS[g.key] }} />
+                  {g.label} {pct}%
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {groups.map((group) => {
         const isDropActive = dragOverGroup === group.key;
         return (
@@ -76,12 +114,25 @@ export default function EmergencyFundGroups({
                 <span className="mrc-ef-group-title">{group.label}</span>
                 <span className="mrc-ef-group-count">({group.items.length})</span>
               </div>
-              <div
-                className="mrc-ef-group-total"
-                aria-label={`${group.label} total`}
-                title="Read-only section total"
-              >
-                {group.total > 0 ? formatMoney(group.total) : "₹0"}
+              <div className="mrc-ef-group-header-right">
+                <div
+                  className="mrc-ef-group-total"
+                  aria-label={`${group.label} total`}
+                  title="Read-only section total"
+                >
+                  {group.total > 0 ? formatMoney(group.total) : "₹0"}
+                </div>
+                {!isLocked && typeof onAddBreakdownItem === "function" && (
+                  <button
+                    type="button"
+                    className="mrc-ef-add-btn"
+                    onClick={() => onAddBreakdownItem(ruleId, group.key)}
+                    title={`Add item to ${group.label}`}
+                    aria-label={`Add item to ${group.label}`}
+                  >
+                    +
+                  </button>
+                )}
               </div>
             </div>
 

@@ -59,4 +59,22 @@ describe("mergeMonths", () => {
     ]);
     expect(mergedMonths["2026-01"].isLocked).toBeUndefined();
   });
+
+  it("always accepts remote for clean local months when dirtyKeys tracking is enabled", () => {
+    const localMonths = {
+      "2026-11": { salary: 100000, actuals: { 7: 601795 }, items: {}, updatedAt: 9999 },
+      "2026-12": { salary: 100000, actuals: { 7: 602000 }, items: {}, updatedAt: 5000 },
+    };
+    const remoteRows = [
+      { month_key: "2026-11", salary: 100000, actuals: { 7: 600770 }, items: {}, client_updated_at: 2000 },
+      { month_key: "2026-12", salary: 100000, actuals: { 7: 600770 }, items: {}, client_updated_at: 2000 },
+    ];
+
+    const { mergedMonths, dirtyKeysToPush } = mergeMonths(localMonths, remoteRows, ["2026-12"]);
+    // 2026-11 is clean -> accepts remote even with older timestamp
+    expect(mergedMonths["2026-11"].actuals[7]).toBe(600770);
+    // 2026-12 is dirty and newer -> keeps local and queues push
+    expect(mergedMonths["2026-12"].actuals[7]).toBe(602000);
+    expect(dirtyKeysToPush).toEqual(["2026-12"]);
+  });
 });

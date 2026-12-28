@@ -1,3 +1,17 @@
+import { useState, useRef, useEffect } from "react";
+import { getSyncState } from "../utils/sync/storePersistence";
+
+function formatRelativeTime(ts) {
+  if (!ts) return "Never";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 10) return "Just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  return `${diffHr}h ago`;
+}
+
 export default function Header({
   darkMode,
   currentView,
@@ -8,8 +22,29 @@ export default function Header({
   onOpenGoals,
   onOpenCanIBuy,
   onOpenSync,
+  onSyncNow,
   onOpenBackup,
+  backupOverdue = false,
 }) {
+  const [showSyncPopover, setShowSyncPopover] = useState(false);
+  const [syncMeta, setSyncMeta] = useState(() => getSyncState());
+  const popoverRef = useRef(null);
+
+  useEffect(() => {
+    if (!showSyncPopover) return;
+    const handleClickOutside = (e) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+        setShowSyncPopover(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showSyncPopover]);
+
+  const handleToggleSyncPopover = () => {
+    setSyncMeta(getSyncState());
+    setShowSyncPopover((prev) => !prev);
+  };
   const isCalculator = currentView === "calculator";
   const isReports = currentView === "reports";
   const isGoals = currentView === "goals";
@@ -101,47 +136,109 @@ export default function Header({
         </button>
 
         {/* 5. Cloud Sync */}
-        <button
-          type="button"
-          className={`mrc-header-icon-btn ${isSync ? "mrc-header-btn-active" : ""}`}
-          onClick={onOpenSync}
-          title={`Cloud Sync (${badge.label})`}
-          aria-label="Cloud Sync"
-          style={{ position: "relative" }}
-        >
-          <div style={{ position: "relative", display: "inline-flex" }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="17" height="17">
-              <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
-            </svg>
-            <span
-              style={{
-                position: "absolute",
-                top: "-2px",
-                right: "-3px",
-                width: "7px",
-                height: "7px",
-                borderRadius: "50%",
-                backgroundColor: badge.color,
-                boxShadow: `0 0 4px ${badge.color}`,
-              }}
-            />
-          </div>
-          <span className="mrc-btn-text-desktop">Sync</span>
-        </button>
+        <div className="mrc-sync-popover-anchor" ref={popoverRef}>
+          <button
+            type="button"
+            className={`mrc-header-icon-btn ${isSync ? "mrc-header-btn-active" : ""}`}
+            onClick={handleToggleSyncPopover}
+            title={`Cloud Sync (${badge.label})`}
+            aria-label="Cloud Sync"
+            aria-expanded={showSyncPopover}
+            style={{ position: "relative" }}
+          >
+            <div style={{ position: "relative", display: "inline-flex" }}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="17" height="17">
+                <path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" />
+              </svg>
+              <span
+                style={{
+                  position: "absolute",
+                  top: "-2px",
+                  right: "-3px",
+                  width: "7px",
+                  height: "7px",
+                  borderRadius: "50%",
+                  backgroundColor: badge.color,
+                  boxShadow: `0 0 4px ${badge.color}`,
+                }}
+              />
+            </div>
+            <span className="mrc-btn-text-desktop">Sync</span>
+          </button>
+
+          {showSyncPopover && (
+            <div className="mrc-sync-popover" role="dialog" aria-label="Sync status">
+              <div className="mrc-sync-popover-row">
+                <span className="mrc-sync-popover-status">
+                  <span className="mrc-sync-popover-dot" style={{ backgroundColor: badge.color }} />
+                  {badge.label}
+                </span>
+                <span className="mrc-sync-popover-time">{formatRelativeTime(syncMeta.lastSyncedAt)}</span>
+              </div>
+              <div className="mrc-sync-popover-meta">
+                {(syncMeta.dirtyKeys || []).length > 0
+                  ? `${syncMeta.dirtyKeys.length} unsynced month(s)`
+                  : "All local edits synced"}
+              </div>
+              <div className="mrc-sync-popover-actions">
+                {typeof onSyncNow === "function" && (
+                  <button
+                    type="button"
+                    className="mrc-sync-popover-btn mrc-sync-popover-btn-primary"
+                    disabled={syncStatus === "syncing"}
+                    onClick={() => {
+                      onSyncNow();
+                      setShowSyncPopover(false);
+                    }}
+                  >
+                    {syncStatus === "syncing" ? "Syncing…" : "Sync now"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="mrc-sync-popover-btn"
+                  onClick={() => {
+                    setShowSyncPopover(false);
+                    onOpenSync();
+                  }}
+                >
+                  Settings
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
 
         {/* 6. Backup */}
         <button
           type="button"
           className="mrc-header-icon-btn"
           onClick={onOpenBackup}
-          title="Backup and restore data"
+          title={backupOverdue ? "Backup overdue (>30 days since last export)" : "Backup and restore data"}
           aria-label="Backup"
+          style={{ position: "relative" }}
         >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="17" height="17">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-            <polyline points="7 10 12 15 17 10" />
-            <line x1="12" y1="15" x2="12" y2="3" />
-          </svg>
+          <div style={{ position: "relative", display: "inline-flex" }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" width="17" height="17">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+              <polyline points="7 10 12 15 17 10" />
+              <line x1="12" y1="15" x2="12" y2="3" />
+            </svg>
+            {backupOverdue && (
+              <span
+                style={{
+                  position: "absolute",
+                  top: "-2px",
+                  right: "-3px",
+                  width: "7px",
+                  height: "7px",
+                  borderRadius: "50%",
+                  backgroundColor: "#d97706",
+                  boxShadow: "0 0 4px #d97706",
+                }}
+              />
+            )}
+          </div>
           <span className="mrc-btn-text-desktop">Backup</span>
         </button>
 

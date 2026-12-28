@@ -139,6 +139,7 @@ const ACTIONS = {
   UPDATE_ITEM: "UPDATE_ITEM",
   ADD_ITEM: "ADD_ITEM",
   REMOVE_ITEM: "REMOVE_ITEM",
+  RESTORE_ITEM: "RESTORE_ITEM",
   SORT_ITEMS: "SORT_ITEMS",
   RELOAD: "RELOAD",
   CLEAR_ALL: "CLEAR_ALL",
@@ -171,14 +172,18 @@ export function reducer(state, action) {
         delete copiedActuals[ruleId];
       }
 
-      // Copy breakdown items: keep labels/names, but reset amounts to 0 for Rules 1-5
+      // Copy breakdown items: keep labels/names, remember prevAmount as a hint, reset amounts to 0 for Rules 1-5
       let items = JSON.parse(JSON.stringify(source.items || {}));
       for (let ruleId = 1; ruleId <= 5; ruleId++) {
         if (Array.isArray(items[ruleId])) {
-          items[ruleId] = items[ruleId].map((it) => ({
-            ...it,
-            amount: 0,
-          }));
+          items[ruleId] = items[ruleId].map((it) => {
+            const prevAmt = Number(it.amount);
+            return {
+              ...it,
+              ...(Number.isFinite(prevAmt) && prevAmt > 0 ? { prevAmount: prevAmt } : {}),
+              amount: 0,
+            };
+          });
         }
       }
 
@@ -284,6 +289,23 @@ export function reducer(state, action) {
         ...state.actuals,
         [action.ruleId]: hasAny ? sum : (updatedList.length === 0 ? "" : state.actuals[action.ruleId]),
       };
+      if (action.ruleId === 7) {
+        const { updatedFireItems, fireActual } = syncEmergencyToFire(hasAny ? sum : 0, nextBreakdowns);
+        nextBreakdowns[8] = updatedFireItems;
+        nextActuals[8] = fireActual;
+      }
+      return { ...state, actuals: nextActuals, breakdownItems: nextBreakdowns };
+    }
+
+    case ACTIONS.RESTORE_ITEM: {
+      if (!action.item) return state;
+      const currentList = state.breakdownItems[action.ruleId] || [];
+      if (currentList.some((it) => it.id === action.item.id)) return state;
+      const idx = Math.max(0, Math.min(action.index ?? currentList.length, currentList.length));
+      const updatedList = [...currentList.slice(0, idx), action.item, ...currentList.slice(idx)];
+      const { sum, hasAny } = sumList(updatedList);
+      const nextBreakdowns = { ...state.breakdownItems, [action.ruleId]: updatedList };
+      const nextActuals = { ...state.actuals, [action.ruleId]: hasAny ? sum : "" };
       if (action.ruleId === 7) {
         const { updatedFireItems, fireActual } = syncEmergencyToFire(hasAny ? sum : 0, nextBreakdowns);
         nextBreakdowns[8] = updatedFireItems;
@@ -496,12 +518,16 @@ export function useMoneyRules() {
     }
   }, []);
 
-  const addBreakdownItem = useCallback((ruleId) => {
-    dispatch({ type: ACTIONS.ADD_ITEM, ruleId });
+  const addBreakdownItem = useCallback((ruleId, group) => {
+    dispatch({ type: ACTIONS.ADD_ITEM, ruleId, group });
   }, []);
 
   const removeBreakdownItem = useCallback((ruleId, itemId) => {
     dispatch({ type: ACTIONS.REMOVE_ITEM, ruleId, itemId });
+  }, []);
+
+  const restoreBreakdownItem = useCallback((ruleId, item, index) => {
+    dispatch({ type: ACTIONS.RESTORE_ITEM, ruleId, item, index });
   }, []);
 
   const sortBreakdownItems = useCallback((ruleId) => {
@@ -650,6 +676,7 @@ export function useMoneyRules() {
     updateBreakdownItem,
     addBreakdownItem,
     removeBreakdownItem,
+    restoreBreakdownItem,
     sortBreakdownItems,
     handleClearAll,
     rulesWithAmounts,

@@ -2,13 +2,17 @@ import { getSupabaseClient } from "./supabaseClient";
 import { getSyncState, saveSyncState, clearDirtyKeys, getSyncedSnapshot, saveSyncedSnapshot } from "./storePersistence";
 import { loadAllData, saveAllData, cleanBreakdownItems, cleanActuals, STORAGE_KEY } from "../storage";
 import { loadGoalsData, saveGoalsData, clearGoalsData } from "../goals";
+import { isValidMonthKey, sanitizeActuals, sanitizeItemsMap } from "../validateStore";
 
 /**
- * Pure LWW (Last-Write-Wins) union merge between local months and remote month rows
+ * Pure LWW (Last-Write-Wins) union merge between local months and remote month rows.
+ * When `dirtyKeys` is provided (Array/Set), only locally dirty months can overwrite remote;
+ * clean local months always accept the remote row (prevents stale tabs / clock skew overwrites).
  */
-export function mergeMonths(localMonths = {}, remoteRows = []) {
+export function mergeMonths(localMonths = {}, remoteRows = [], dirtyKeys = null) {
   const mergedMonths = { ...localMonths };
   const dirtyKeysToPush = [];
+  const dirtySet = dirtyKeys ? new Set(dirtyKeys) : null;
 
   // Map remote rows by month_key
   const remoteMap = {};
@@ -18,34 +22,45 @@ export function mergeMonths(localMonths = {}, remoteRows = []) {
 
   // 1. Process remote rows against local
   remoteRows.forEach((remote) => {
-    const key = remote.month_key;
+    const key = remote?.month_key;
+    if (!isValidMonthKey(key)) return;
     const local = localMonths[key];
+    const remoteSalary = Number(remote.salary);
+    if (!Number.isFinite(remoteSalary) || remoteSalary < 0) return;
+    const remoteActuals = sanitizeActuals(remote.actuals);
+    const remoteItems = sanitizeItemsMap(remote.items);
+    const remoteTime = typeof remote.client_updated_at === "number"
+      ? remote.client_updated_at
+      : new Date(remote.updated_at).getTime() || 0;
 
     if (!local) {
       // Remote only -> insert to local
-      const remoteTime = typeof remote.client_updated_at === "number"
-        ? remote.client_updated_at
-        : new Date(remote.updated_at).getTime() || Date.now();
       mergedMonths[key] = {
-        salary: Number(remote.salary) || 0,
-        actuals: remote.actuals || {},
-        items: remote.items || {},
+        salary: remoteSalary,
+        actuals: remoteActuals,
+        items: remoteItems,
         isLocked: remote.is_locked !== null && remote.is_locked !== undefined ? Boolean(remote.is_locked) : undefined,
-        updatedAt: remoteTime,
+        updatedAt: remoteTime || Date.now(),
+      };
+    } else if (dirtySet && !dirtySet.has(key)) {
+      // Local month is clean (no unsynced edits) -> always trust remote
+      mergedMonths[key] = {
+        salary: remoteSalary,
+        actuals: remoteActuals,
+        items: remoteItems,
+        isLocked: remote.is_locked !== null && remote.is_locked !== undefined ? Boolean(remote.is_locked) : local.isLocked,
+        updatedAt: remoteTime || local.updatedAt || Date.now(),
       };
     } else {
-      // Both exist -> compare timestamps (Server updated_at / client_updated_at vs local updatedAt)
-      const remoteTime = typeof remote.client_updated_at === "number"
-        ? remote.client_updated_at
-        : new Date(remote.updated_at).getTime() || 0;
+      // Both exist (and local is dirty or dirty tracking omitted) -> LWW timestamp compare
       const localTime = local.updatedAt || 0;
 
       if (remoteTime > localTime) {
         // Remote is newer -> overwrite local
         mergedMonths[key] = {
-          salary: Number(remote.salary) || 0,
-          actuals: remote.actuals || {},
-          items: remote.items || {},
+          salary: remoteSalary,
+          actuals: remoteActuals,
+          items: remoteItems,
           isLocked: remote.is_locked !== null && remote.is_locked !== undefined ? Boolean(remote.is_locked) : local.isLocked,
           updatedAt: remoteTime,
         };
@@ -64,6 +79,22 @@ export function mergeMonths(localMonths = {}, remoteRows = []) {
   });
 
   return { mergedMonths, dirtyKeysToPush };
+}
+
+/** Build snapshot map carrying server `updated_at` alongside merged month payloads. */
+function buildSnapshotWithServerTimes(mergedMonths, remoteRows = []) {
+  const serverTimes = {};
+  (remoteRows || []).forEach((row) => {
+    if (row?.month_key) serverTimes[row.month_key] = row.updated_at || null;
+  });
+  const snapshot = {};
+  Object.entries(mergedMonths || {}).forEach(([key, data]) => {
+    snapshot[key] = {
+      ...data,
+      server_updated_at: serverTimes[key] || null,
+    };
+  });
+  return snapshot;
 }
 
 /**
@@ -107,13 +138,13 @@ export async function performFullSync(onReloadStore) {
     if (pullError) throw pullError;
     if (goalsError) throw goalsError;
 
-    // 3. Read & merge current local month store
+    // 3. Read & merge current local month store (dirty-only LWW protection)
     const localStore = loadAllData();
-    const { mergedMonths, dirtyKeysToPush } = mergeMonths(localStore.months, remoteRows || []);
+    const { mergedMonths, dirtyKeysToPush } = mergeMonths(localStore.months, remoteRows || [], syncState.dirtyKeys || []);
 
     const updatedStore = { ...localStore, months: mergedMonths };
     saveAllData(updatedStore);
-    saveSyncedSnapshot(mergedMonths);
+    saveSyncedSnapshot(buildSnapshotWithServerTimes(mergedMonths, remoteRows));
 
     // Only reload React UI if user is not actively typing in an input field
     const activeEl = document.activeElement;
@@ -156,10 +187,16 @@ export async function performFullSync(onReloadStore) {
     for (const key of allDirtyKeys) {
       if (key === "goals") continue;
       const monthData = mergedMonths[key];
-      if (!monthData) continue;
+      if (!monthData) {
+        clearDirtyKeys(key);
+        continue;
+      }
 
       const salaryVal = Number(monthData.salary) || 0;
-      if (salaryVal <= 0) continue;
+      if (salaryVal <= 0) {
+        clearDirtyKeys(key);
+        continue;
+      }
 
       const payload = {
         user_id: userId,
@@ -231,7 +268,7 @@ export async function forceReSyncFromCloud(onReloadStore) {
     const updatedStore = { ...localStore, months: freshMonths };
 
     saveAllData(updatedStore);
-    saveSyncedSnapshot(freshMonths);
+    saveSyncedSnapshot(buildSnapshotWithServerTimes(freshMonths, remoteRows));
     saveSyncState({ dirtyKeys: [], lastSyncedAt: Date.now() });
 
     if (typeof onReloadStore === "function") {
@@ -306,7 +343,10 @@ export async function pushLocalToCloud(targetMonthKey) {
         const salaryVal = Number(monthData?.salary) || 0;
 
         // Skip syncing to cloud if salary is not entered (0 or missing)
-        if (salaryVal <= 0) continue;
+        if (salaryVal <= 0) {
+          clearDirtyKeys(key);
+          continue;
+        }
 
         const cleanedItems = cleanBreakdownItems(monthData.items || {}, true);
         const cleanedActuals = cleanActuals(monthData.actuals || {});
@@ -333,7 +373,8 @@ export async function pushLocalToCloud(targetMonthKey) {
           const isItemsSame = JSON.stringify(synced.items || {}) === JSON.stringify(payload.items);
 
           if (isSalarySame && isLockedSame && isActualsSame && isItemsSame) {
-            // Unchanged since last sync: Skip network request completely!
+            // Already matches cloud snapshot: clear stale dirty flag and skip network request
+            clearDirtyKeys(key);
             continue;
           }
         }
@@ -343,17 +384,42 @@ export async function pushLocalToCloud(targetMonthKey) {
       }
 
       if (payloadsToPush.length > 0) {
+        // Pre-push guard: verify Supabase doesn't have a newer server timestamp for these months
+        const targetKeys = payloadsToPush.map((p) => p.month_key);
+        const { data: serverRows, error: checkErr } = await client
+          .from("rupee_rules_monthly_records")
+          .select("month_key, updated_at")
+          .eq("user_id", userId)
+          .in("month_key", targetKeys);
+
+        if (!checkErr && Array.isArray(serverRows)) {
+          const hasRemoteNewer = serverRows.some((row) => {
+            const known = syncedSnapshotMap[row.month_key]?.server_updated_at;
+            if (!known || !row.updated_at) return false;
+            return new Date(row.updated_at).getTime() > new Date(known).getTime();
+          });
+
+          if (hasRemoteNewer) {
+            return { success: false, conflict: true, error: "Remote has newer changes" };
+          }
+        }
+
         // Upsert modified rows in 1 single HTTP POST call
-        const { error: pushErr } = await client
+        const { data: upsertedRows, error: pushErr } = await client
           .from("rupee_rules_monthly_records")
           .upsert(payloadsToPush, { onConflict: "user_id,month_key", ignoreDuplicates: false })
           .select();
 
         if (pushErr) throw pushErr;
 
-        // Save pushed payload to local synced snapshot cache and clear dirty flags
+        // Attach fresh server_updated_at to local snapshot cache and clear dirty flags
+        (upsertedRows || []).forEach((row) => {
+          if (updatedSnapshotMap[row.month_key]) {
+            updatedSnapshotMap[row.month_key].server_updated_at = row.updated_at || null;
+          }
+        });
         saveSyncedSnapshot(updatedSnapshotMap);
-        clearDirtyKeys(payloadsToPush.map((p) => p.month_key));
+        clearDirtyKeys(targetKeys);
       }
     }
 
