@@ -13,10 +13,6 @@ export default function RulesTabSection({
   onAddBreakdownItem,
   onRemoveBreakdownItem,
   onSortBreakdownItems,
-  onOpenAutofill,
-  onRefreshAutofill,
-  isRefreshingAutofill = false,
-  lastAutofillSyncedAt = null,
   onClearAll,
   isLocked = false,
   activeMonth,
@@ -61,10 +57,6 @@ export default function RulesTabSection({
                   onAddBreakdownItem={onAddBreakdownItem}
                   onRemoveBreakdownItem={onRemoveBreakdownItem}
                   onSortBreakdownItems={onSortBreakdownItems}
-                  onOpenAutofill={onOpenAutofill}
-                  onRefreshAutofill={onRefreshAutofill}
-                  isRefreshingAutofill={isRefreshingAutofill}
-                  lastAutofillSyncedAt={lastAutofillSyncedAt}
                   isLocked={isLocked}
                   activeMonth={activeMonth}
                 />

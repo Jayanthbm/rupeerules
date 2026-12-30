@@ -4,6 +4,7 @@ import {
   summarizeByCategory,
   buildAutofillItems,
   normalizeMappingTarget,
+  computeIncomeTotal,
 } from "./transactionMapping";
 
 describe("transactionMapping", () => {
@@ -71,6 +72,16 @@ describe("transactionMapping", () => {
       { categoryId: "c3", categoryName: "Activities", count: 0, total: 0 },
       { categoryId: "c2", categoryName: "Travel", count: 0, total: 0 },
     ]);
+  });
+
+  it("computes selected income total cleanly", () => {
+    const income = [
+      { categoryId: "i1", categoryName: "Salary", count: 1, total: 144448 },
+      { categoryId: "i2", categoryName: "Freelancing", count: 1, total: 15000 },
+    ];
+    expect(computeIncomeTotal(income, ["Salary"])).toBe(144448);
+    expect(computeIncomeTotal(income, ["Salary", "Freelancing"])).toBe(159448);
+    expect(computeIncomeTotal(income, [])).toBe(0);
   });
 
   it("normalizes mapping targets safely", () => {

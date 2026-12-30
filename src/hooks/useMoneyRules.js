@@ -320,7 +320,7 @@ export function reducer(state, action) {
     }
 
     case ACTIONS.APPLY_AUTOFILL: {
-      const { rule1Items = [], rule2Items = [], replaceAll = false } = action;
+      const { rule1Items = [], rule2Items = [], replaceAll = false, salary: nextSalaryOpt } = action;
       const mergeRule = (ruleId, incoming) => {
         if (replaceAll) return sortItemList(incoming);
         const existing = state.breakdownItems[ruleId] || [];
@@ -334,6 +334,9 @@ export function reducer(state, action) {
       const nextR2 = mergeRule(2, rule2Items);
       const sum1 = sumList(nextR1);
       const sum2 = sumList(nextR2);
+      const nextSalary = typeof nextSalaryOpt === "number" && Number.isFinite(nextSalaryOpt) && nextSalaryOpt >= 0
+        ? nextSalaryOpt
+        : state.salary;
 
       const nextBreakdowns = {
         ...state.breakdownItems,
@@ -353,7 +356,7 @@ export function reducer(state, action) {
         ...(state.store.months || {}),
         [activeM]: {
           ...existingMonthData,
-          salary: state.salary,
+          salary: nextSalary,
           actuals: cleanActuals(nextActuals),
           items: cleanBreakdownItems(nextBreakdowns),
           updatedAt: Date.now(),
@@ -361,13 +364,14 @@ export function reducer(state, action) {
       };
       const nextStore = { ...state.store, months: updatedMonths };
       saveAllData(nextStore);
-      if (Number(state.salary) > 0) {
+      if (Number(nextSalary) > 0) {
         markDirtyKeys(activeM);
       }
 
       return {
         ...state,
         store: nextStore,
+        salary: nextSalary,
         breakdownItems: nextBreakdowns,
         actuals: nextActuals,
       };
@@ -595,6 +599,7 @@ export function useMoneyRules() {
       rule1Items,
       rule2Items,
       replaceAll: Boolean(options.replaceAll),
+      salary: options.salary,
     });
   }, []);
 

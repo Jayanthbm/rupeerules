@@ -1,4 +1,37 @@
 export const TX_MAPPING_STORAGE_KEY = "rupeerules_tx_category_mapping_v1";
+export const TX_INCOME_CATEGORIES_KEY = "rupeerules_tx_income_categories_v1";
+export const DEFAULT_INCOME_CATEGORIES = ["Salary"];
+
+export function loadSelectedIncomeCategories() {
+  try {
+    const raw = localStorage.getItem(TX_INCOME_CATEGORIES_KEY);
+    if (raw === null) return [...DEFAULT_INCOME_CATEGORIES];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((n) => typeof n === "string") : [...DEFAULT_INCOME_CATEGORIES];
+  } catch {
+    return [...DEFAULT_INCOME_CATEGORIES];
+  }
+}
+
+export function saveSelectedIncomeCategories(categories) {
+  try {
+    localStorage.setItem(TX_INCOME_CATEGORIES_KEY, JSON.stringify(Array.isArray(categories) ? categories : []));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function computeIncomeTotal(incomeSummaries = [], selectedNames = []) {
+  const selected = new Set(selectedNames || []);
+  if (selected.size === 0) return 0;
+  let total = 0;
+  for (const cat of incomeSummaries || []) {
+    if (cat && selected.has(cat.categoryName) && cat.total > 0) {
+      total += Math.round(cat.total);
+    }
+  }
+  return total;
+}
 
 /** Default starting mapping — user can override any category in the Auto-fill modal. */
 export const DEFAULT_CATEGORY_MAPPING = {

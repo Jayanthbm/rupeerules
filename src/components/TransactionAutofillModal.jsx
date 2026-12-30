@@ -7,6 +7,9 @@ import {
   buildAutofillItems,
   loadCategoryMapping,
   saveCategoryMapping,
+  loadSelectedIncomeCategories,
+  saveSelectedIncomeCategories,
+  computeIncomeTotal,
   normalizeMappingTarget,
 } from "../utils/transactionMapping";
 
@@ -15,9 +18,11 @@ export default function TransactionAutofillModal({
   onClose,
   activeMonth,
   onApplyAutofill,
+  onIncomeSelectionChange,
 }) {
-  const [fetchState, setFetchState] = useState({ key: null, summaries: [], txCount: 0, error: null });
+  const [fetchState, setFetchState] = useState({ key: null, summaries: [], incomeSummaries: [], txCount: 0, error: null });
   const [mapping, setMapping] = useState(() => loadCategoryMapping());
+  const [selectedIncomeCats, setSelectedIncomeCats] = useState(() => loadSelectedIncomeCategories());
   const [replaceAll, setReplaceAll] = useState(false);
 
   const requestKey = isOpen ? activeMonth : null;
@@ -25,6 +30,10 @@ export default function TransactionAutofillModal({
   const summaries = useMemo(
     () => (loading ? [] : fetchState.summaries),
     [loading, fetchState.summaries]
+  );
+  const incomeSummaries = useMemo(
+    () => (loading ? [] : fetchState.incomeSummaries),
+    [loading, fetchState.incomeSummaries]
   );
   const txCount = loading ? 0 : fetchState.txCount;
   const error = loading ? null : fetchState.error;
@@ -36,9 +45,15 @@ export default function TransactionAutofillModal({
     fetchMonthExpenseSummary(activeMonth).then((res) => {
       if (cancelled) return;
       if (res.success) {
-        setFetchState({ key: activeMonth, summaries: res.summaries, txCount: res.txCount, error: null });
+        setFetchState({
+          key: activeMonth,
+          summaries: res.summaries,
+          incomeSummaries: res.incomeSummaries || [],
+          txCount: res.txCount,
+          error: null,
+        });
       } else {
-        setFetchState({ key: activeMonth, summaries: [], txCount: 0, error: res.error });
+        setFetchState({ key: activeMonth, summaries: [], incomeSummaries: [], txCount: 0, error: res.error });
       }
     });
 
@@ -52,6 +67,11 @@ export default function TransactionAutofillModal({
     [summaries, mapping]
   );
 
+  const incomeTotal = useMemo(
+    () => computeIncomeTotal(incomeSummaries, selectedIncomeCats),
+    [incomeSummaries, selectedIncomeCats]
+  );
+
   if (!isOpen) return null;
 
   const handleMappingChange = (categoryName, targetVal) => {
@@ -63,8 +83,24 @@ export default function TransactionAutofillModal({
     });
   };
 
+  const handleToggleIncomeCategory = (categoryName) => {
+    setSelectedIncomeCats((prev) => {
+      const exists = prev.includes(categoryName);
+      const updated = exists ? prev.filter((c) => c !== categoryName) : [...prev, categoryName];
+      saveSelectedIncomeCategories(updated);
+      if (typeof onIncomeSelectionChange === "function") {
+        onIncomeSelectionChange(updated);
+      }
+      return updated;
+    });
+  };
+
   const handleApply = () => {
-    onApplyAutofill(preview.rule1, preview.rule2, { replaceAll });
+    const opts = { replaceAll };
+    if (selectedIncomeCats.length > 0 && incomeTotal > 0) {
+      opts.salary = incomeTotal;
+    }
+    onApplyAutofill(preview.rule1, preview.rule2, opts);
     onClose();
   };
 
@@ -88,8 +124,7 @@ export default function TransactionAutofillModal({
 
         <div style={{ padding: "16px 24px", display: "flex", flexDirection: "column", gap: "14px" }}>
           <p style={{ margin: 0, fontSize: "13px", color: "var(--mrc-text-muted)" }}>
-            Choose which expense categories from your transactions DB go to <strong>Essential (Rule 1)</strong>,{" "}
-            <strong>Guilt-Free (Rule 2)</strong>, or <strong>Ignore</strong>. Your choices are saved automatically.
+            Choose which <strong>Income</strong> categories auto-fill Salary, and which <strong>Expense</strong> categories go to <strong>Essential</strong>, <strong>Guilt-Free</strong>, or <strong>Ignore</strong>.
           </p>
 
           {loading ? (
@@ -108,19 +143,25 @@ export default function TransactionAutofillModal({
             >
               {error}
             </div>
-          ) : summaries.length === 0 ? (
-            <div style={{ padding: "24px", textAlign: "center", color: "var(--mrc-text-muted)", fontSize: "13px" }}>
-              No expense transactions found for {formatMonthLabel(activeMonth)}.
-            </div>
           ) : (
             <>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: "10px",
-                }}
-              >
+              {/* Summary totals */}
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "8px" }}>
+                <div
+                  style={{
+                    padding: "10px 12px",
+                    borderRadius: "8px",
+                    border: "1px solid var(--mrc-border)",
+                    background: "rgba(5, 150, 105, 0.08)",
+                  }}
+                >
+                  <div style={{ fontSize: "11px", fontWeight: 700, color: "#059669" }}>
+                    Salary ({selectedIncomeCats.length > 0 ? "Synced" : "Manual"})
+                  </div>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--mrc-text)" }}>
+                    {selectedIncomeCats.length > 0 ? formatMoney(incomeTotal) : "Manual"}
+                  </div>
+                </div>
                 <div
                   style={{
                     padding: "10px 12px",
@@ -130,9 +171,9 @@ export default function TransactionAutofillModal({
                   }}
                 >
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "#2563eb" }}>
-                    Essential (Rule 1 · {preview.rule1.length} categories)
+                    Essential ({preview.rule1.length})
                   </div>
-                  <div style={{ fontSize: "17px", fontWeight: 700, color: "var(--mrc-text)" }}>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--mrc-text)" }}>
                     {formatMoney(preview.rule1Total)}
                   </div>
                 </div>
@@ -145,17 +186,68 @@ export default function TransactionAutofillModal({
                   }}
                 >
                   <div style={{ fontSize: "11px", fontWeight: 700, color: "#7c3aed" }}>
-                    Guilt-Free (Rule 2 · {preview.rule2.length} categories)
+                    Guilt-Free ({preview.rule2.length})
                   </div>
-                  <div style={{ fontSize: "17px", fontWeight: 700, color: "var(--mrc-text)" }}>
+                  <div style={{ fontSize: "16px", fontWeight: 700, color: "var(--mrc-text)" }}>
                     {formatMoney(preview.rule2Total)}
                   </div>
                 </div>
               </div>
 
+              {/* Income category checkboxes */}
+              {incomeSummaries.length > 0 && (
+                <div
+                  style={{
+                    border: "1px solid var(--mrc-border)",
+                    borderRadius: "8px",
+                    padding: "10px 12px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: "6px",
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--mrc-text)" }}>
+                      Income Categories (for Take-home Salary)
+                    </span>
+                    <span style={{ fontSize: "11px", color: "var(--mrc-text-muted)" }}>
+                      Uncheck all to edit Salary manually
+                    </span>
+                  </div>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
+                    {incomeSummaries.map((cat) => {
+                      const checked = selectedIncomeCats.includes(cat.categoryName);
+                      return (
+                        <label
+                          key={cat.categoryId}
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: "6px",
+                            fontSize: "13px",
+                            color: "var(--mrc-text)",
+                            cursor: "pointer",
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => handleToggleIncomeCategory(cat.categoryName)}
+                          />
+                          <span>
+                            {cat.categoryName} ({formatMoney(Math.round(cat.total))})
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Expense categories list */}
               <div
                 style={{
-                  maxHeight: "320px",
+                  maxHeight: "280px",
                   overflowY: "auto",
                   border: "1px solid var(--mrc-border)",
                   borderRadius: "8px",
@@ -228,9 +320,8 @@ export default function TransactionAutofillModal({
                     className="mrc-sync-popover-btn mrc-sync-popover-btn-primary"
                     style={{ flex: "none", padding: "7px 14px" }}
                     onClick={handleApply}
-                    disabled={preview.rule1.length === 0 && preview.rule2.length === 0 && !replaceAll}
                   >
-                    Apply to Rule 1 &amp; 2
+                    Apply Auto-fill
                   </button>
                 </div>
               </div>

@@ -8,7 +8,9 @@ export default function SalaryInput({
   onSalaryCommit,
   rulesWithAmounts,
   isLocked = false,
+  isSalaryReadOnly = false,
 }) {
+  const inputDisabled = isLocked || isSalaryReadOnly;
   return (
     <section className="mrc-input-section">
       <label className="mrc-field-label">
@@ -21,7 +23,8 @@ export default function SalaryInput({
           type="text"
           inputMode="decimal"
           value={monthlySalary}
-          disabled={isLocked}
+          disabled={inputDisabled}
+          title={isSalaryReadOnly ? "Auto-filled from selected Income categories (uncheck all in Auto-fill to edit manually)" : ""}
           onChange={(e) => onSalaryChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") {
@@ -32,15 +35,6 @@ export default function SalaryInput({
           placeholder="e.g. 50000"
           aria-label="Monthly take-home salary"
         />
-        {monthlySalary.trim().length > 0 && !isLocked && (
-          <button
-            className="mrc-calculate-btn"
-            onClick={onSalaryCommit}
-            type="button"
-          >
-            Calculate
-          </button>
-        )}
       </div>
 
       {salaryTransition > 0 && (

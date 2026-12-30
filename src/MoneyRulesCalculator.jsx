@@ -3,7 +3,12 @@ import { useDarkMode } from "./hooks/useDarkMode";
 import { useMoneyRules } from "./hooks/useMoneyRules";
 import { performFullSync, pushLocalToCloud } from "./utils/sync/syncEngine";
 import { fetchMonthExpenseSummary } from "./utils/sync/transactionsApi";
-import { buildAutofillItems, loadCategoryMapping } from "./utils/transactionMapping";
+import {
+  buildAutofillItems,
+  loadCategoryMapping,
+  loadSelectedIncomeCategories,
+  computeIncomeTotal,
+} from "./utils/transactionMapping";
 import { isBackupOverdue } from "./utils/storage";
 import Header from "./components/Header";
 import MonthPicker from "./components/MonthPicker";
@@ -26,6 +31,8 @@ export default function MoneyRulesCalculator() {
   const [showBackup, setShowBackup] = useState(false);
   const [showAutofill, setShowAutofill] = useState(false);
   const [isRefreshingAutofill, setIsRefreshingAutofill] = useState(false);
+  const [selectedIncomeCats, setSelectedIncomeCats] = useState(() => loadSelectedIncomeCategories());
+  const isSalaryReadOnly = selectedIncomeCats.length > 0;
   const [lastAutofillSyncedAt, setLastAutofillSyncedAt] = useState(() => {
     try {
       const val = Number(localStorage.getItem("rupeerules_tx_last_synced_at"));
@@ -208,14 +215,18 @@ export default function MoneyRulesCalculator() {
   const autoRefreshedTxMonthRef = useRef(null);
 
   const handleRefreshAutofill = async (monthOverride) => {
-    const targetMonth = monthOverride || activeMonth;
+    const targetMonth = typeof monthOverride === "string" ? monthOverride : activeMonth;
     if (isRefreshingAutofill) return;
     setIsRefreshingAutofill(true);
     try {
       const res = await fetchMonthExpenseSummary(targetMonth);
       if (res.success) {
         const { rule1, rule2 } = buildAutofillItems(res.summaries, loadCategoryMapping());
-        applyAutofillItems(rule1, rule2, { replaceAll: false });
+        const incomeCats = loadSelectedIncomeCategories();
+        const incomeTotal = computeIncomeTotal(res.incomeSummaries || [], incomeCats);
+        const opts = { replaceAll: false };
+        if (incomeCats.length > 0 && incomeTotal > 0) opts.salary = incomeTotal;
+        applyAutofillItems(rule1, rule2, opts);
         recordAutofillSyncedAt();
       }
     } finally {
@@ -236,7 +247,11 @@ export default function MoneyRulesCalculator() {
     fetchMonthExpenseSummary(activeMonth).then((res) => {
       if (cancelled || !res.success) return;
       const { rule1, rule2 } = buildAutofillItems(res.summaries, loadCategoryMapping());
-      applyAutofillItems(rule1, rule2, { replaceAll: false });
+      const incomeCats = loadSelectedIncomeCategories();
+      const incomeTotal = computeIncomeTotal(res.incomeSummaries || [], incomeCats);
+      const opts = { replaceAll: false };
+      if (incomeCats.length > 0 && incomeTotal > 0) opts.salary = incomeTotal;
+      applyAutofillItems(rule1, rule2, opts);
       recordAutofillSyncedAt();
     });
 
@@ -302,6 +317,10 @@ export default function MoneyRulesCalculator() {
             months={store.months}
             isLocked={isLocked}
             onToggleLock={toggleMonthLock}
+            onOpenAutofill={() => setShowAutofill(true)}
+            onRefreshAutofill={handleRefreshAutofill}
+            isRefreshingAutofill={isRefreshingAutofill}
+            lastAutofillSyncedAt={lastAutofillSyncedAt}
           />
 
           <SalaryInput
@@ -311,6 +330,7 @@ export default function MoneyRulesCalculator() {
             onSalaryCommit={handleSalaryCommit}
             rulesWithAmounts={rulesWithAmounts}
             isLocked={isLocked}
+            isSalaryReadOnly={isSalaryReadOnly}
           />
 
           {salaryTransition === 0 ? (
@@ -327,10 +347,6 @@ export default function MoneyRulesCalculator() {
               onAddBreakdownItem={addBreakdownItem}
               onRemoveBreakdownItem={handleRemoveWithUndo}
               onSortBreakdownItems={sortBreakdownItems}
-              onOpenAutofill={() => setShowAutofill(true)}
-              onRefreshAutofill={handleRefreshAutofill}
-              isRefreshingAutofill={isRefreshingAutofill}
-              lastAutofillSyncedAt={lastAutofillSyncedAt}
               onClearAll={handleClearAll}
               isLocked={isLocked}
               activeMonth={activeMonth}
@@ -349,6 +365,7 @@ export default function MoneyRulesCalculator() {
         isOpen={showAutofill}
         onClose={() => setShowAutofill(false)}
         activeMonth={activeMonth}
+        onIncomeSelectionChange={setSelectedIncomeCats}
         onApplyAutofill={(r1, r2, opts) => {
           applyAutofillItems(r1, r2, opts);
           recordAutofillSyncedAt();

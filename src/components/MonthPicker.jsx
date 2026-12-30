@@ -1,5 +1,17 @@
 import { formatMonthLabel, getCurrentMonthKey } from "../utils/storage";
 
+function formatSyncAge(ts) {
+  if (!ts) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 10) return "Just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 export default function MonthPicker({
   activeMonth,
   onSwitchMonth,
@@ -7,6 +19,10 @@ export default function MonthPicker({
   months,
   isLocked,
   onToggleLock,
+  onOpenAutofill,
+  onRefreshAutofill,
+  isRefreshingAutofill = false,
+  lastAutofillSyncedAt = null,
 }) {
   const [yearStr, monthStr] = activeMonth.split("-");
   const year = Number(yearStr);
@@ -67,7 +83,54 @@ export default function MonthPicker({
         </button>
       </div>
 
-      <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+      <div style={{ display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap", justifyContent: "flex-end" }}>
+        {/* Single Transactions DB Auto-fill & Sync Control (before Editable/Locked) */}
+        {!isLocked && typeof onOpenAutofill === "function" && (
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+            <button
+              type="button"
+              className="mrc-breakdown-toggle-btn"
+              onClick={onOpenAutofill}
+              title="Auto-fill Essential & Guilt-Free items from Supabase transactions"
+            >
+              ⚡ Auto-fill
+            </button>
+            {typeof onRefreshAutofill === "function" && (
+              <button
+                type="button"
+                className={`mrc-gold-refresh-btn${isRefreshingAutofill ? " mrc-gold-refresh-btn-loading" : ""}`}
+                onClick={() => onRefreshAutofill()}
+                disabled={isRefreshingAutofill}
+                title="Refresh Essential & Guilt-Free from Transactions DB"
+                aria-label="Refresh from Transactions DB"
+                style={{ width: "26px", height: "26px" }}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  width="13"
+                  height="13"
+                >
+                  <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                  <polyline points="21 3 21 9 15 9" />
+                </svg>
+              </button>
+            )}
+            {lastAutofillSyncedAt && (
+              <span
+                style={{ fontSize: "11px", color: "var(--mrc-text-muted)", whiteSpace: "nowrap" }}
+                title={`Last synced from Transactions DB at ${new Date(lastAutofillSyncedAt).toLocaleString("en-IN")}`}
+              >
+                {formatSyncAge(lastAutofillSyncedAt)}
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Lock / Unlock Toggle Button */}
         <button
           type="button"
