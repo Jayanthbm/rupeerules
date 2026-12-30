@@ -52,9 +52,13 @@ export default function Header({
   const isCanIBuy = currentView === "canibuy";
   const isSync = currentView === "sync";
 
+  const dirtyKeys = getSyncState().dirtyKeys || [];
+  const hasUnsynced = dirtyKeys.length > 0;
+
   const getSyncBadge = () => {
     if (syncStatus === "syncing") return { color: "#eab308", label: "Syncing..." };
     if (syncStatus === "offline") return { color: "#dc2626", label: "Offline" };
+    if (hasUnsynced) return { color: "#eab308", label: "Unsynced changes" };
     return { color: "#22c55e", label: "Synced" };
   };
 
