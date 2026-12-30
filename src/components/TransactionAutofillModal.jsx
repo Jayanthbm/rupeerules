@@ -97,7 +97,7 @@ export default function TransactionAutofillModal({
 
   const handleApply = () => {
     const opts = { replaceAll };
-    if (selectedIncomeCats.length > 0 && incomeTotal > 0) {
+    if (selectedIncomeCats.length > 0) {
       opts.salary = incomeTotal;
     }
     onApplyAutofill(preview.rule1, preview.rule2, opts);

@@ -225,7 +225,7 @@ export default function MoneyRulesCalculator() {
         const incomeCats = loadSelectedIncomeCategories();
         const incomeTotal = computeIncomeTotal(res.incomeSummaries || [], incomeCats);
         const opts = { replaceAll: false };
-        if (incomeCats.length > 0 && incomeTotal > 0) opts.salary = incomeTotal;
+        if (incomeCats.length > 0) opts.salary = incomeTotal;
         applyAutofillItems(rule1, rule2, opts);
         recordAutofillSyncedAt();
       }
