@@ -335,18 +335,41 @@ export function reducer(state, action) {
       const sum1 = sumList(nextR1);
       const sum2 = sumList(nextR2);
 
+      const nextBreakdowns = {
+        ...state.breakdownItems,
+        1: nextR1,
+        2: nextR2,
+      };
+      const nextActuals = {
+        ...state.actuals,
+        1: sum1.hasAny ? sum1.sum : "",
+        2: sum2.hasAny ? sum2.sum : "",
+      };
+
+      // Persist & mark dirty synchronously so an immediate lock/switch/pull never drops autofill data
+      const activeM = state.store.activeMonth || getCurrentMonthKey();
+      const existingMonthData = state.store.months?.[activeM] || {};
+      const updatedMonths = {
+        ...(state.store.months || {}),
+        [activeM]: {
+          ...existingMonthData,
+          salary: state.salary,
+          actuals: cleanActuals(nextActuals),
+          items: cleanBreakdownItems(nextBreakdowns),
+          updatedAt: Date.now(),
+        },
+      };
+      const nextStore = { ...state.store, months: updatedMonths };
+      saveAllData(nextStore);
+      if (Number(state.salary) > 0) {
+        markDirtyKeys(activeM);
+      }
+
       return {
         ...state,
-        breakdownItems: {
-          ...state.breakdownItems,
-          1: nextR1,
-          2: nextR2,
-        },
-        actuals: {
-          ...state.actuals,
-          1: sum1.hasAny ? sum1.sum : "",
-          2: sum2.hasAny ? sum2.sum : "",
-        },
+        store: nextStore,
+        breakdownItems: nextBreakdowns,
+        actuals: nextActuals,
       };
     }
 

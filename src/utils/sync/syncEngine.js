@@ -423,7 +423,16 @@ export async function pushLocalToCloud(targetMonthKey) {
           }
         });
         saveSyncedSnapshot(updatedSnapshotMap);
-        clearDirtyKeys(targetKeys);
+        // Only clear dirty flag if no newer local edit happened while this push was in flight
+        const latestStore = loadAllData();
+        const keysSafeToClear = targetKeys.filter((k) => {
+          const sentTime = updatedSnapshotMap[k]?.client_updated_at || 0;
+          const currentLocalTime = latestStore.months?.[k]?.updatedAt || 0;
+          return currentLocalTime <= sentTime;
+        });
+        if (keysSafeToClear.length > 0) {
+          clearDirtyKeys(keysSafeToClear);
+        }
       }
     }
 
