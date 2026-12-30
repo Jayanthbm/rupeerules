@@ -1,6 +1,6 @@
 import { getSupabaseClient } from "./supabaseClient";
 import { getSyncState, saveSyncState, clearDirtyKeys, getSyncedSnapshot, saveSyncedSnapshot } from "./storePersistence";
-import { loadAllData, saveAllData, cleanBreakdownItems, cleanActuals, STORAGE_KEY } from "../storage";
+import { loadAllData, saveAllData, cleanBreakdownItems, cleanActuals, STORAGE_KEY, isMonthDefaultLocked } from "../storage";
 import { loadGoalsData, saveGoalsData, clearGoalsData } from "../goals";
 import { isValidMonthKey, sanitizeActuals, sanitizeItemsMap } from "../validateStore";
 
@@ -179,6 +179,7 @@ export async function performFullSync(onReloadStore) {
         client_updated_at: localGoals.updatedAt || Date.now(),
       }, { onConflict: "user_id" });
     }
+    clearDirtyKeys("goals");
 
     // 5. Push local dirty/newer months to cloud
     const state = getSyncState();
@@ -204,7 +205,7 @@ export async function performFullSync(onReloadStore) {
         salary: salaryVal,
         actuals: cleanActuals(monthData.actuals || {}),
         items: cleanBreakdownItems(monthData.items || {}, true),
-        is_locked: typeof monthData.isLocked === "boolean" ? monthData.isLocked : null,
+        is_locked: isMonthDefaultLocked(key, monthData),
         client_updated_at: typeof monthData.updatedAt === "number" ? monthData.updatedAt : Date.now(),
       };
 
@@ -213,9 +214,10 @@ export async function performFullSync(onReloadStore) {
         .upsert(payload, { onConflict: "user_id,month_key", ignoreDuplicates: false })
         .select();
 
-      if (!upsertError) {
-        clearDirtyKeys(key);
+      if (upsertError) {
+        throw upsertError;
       }
+      clearDirtyKeys(key);
     }
 
     saveSyncState({ lastSyncedAt: Date.now() });
@@ -328,8 +330,10 @@ export async function pushLocalToCloud(targetMonthKey) {
     const localGoals = loadGoalsData();
     const months = localStore.months || {};
 
-    // Determine which keys to push: targetMonthKey if provided, else all local months
-    const keysToPush = targetMonthKey && months[targetMonthKey] ? [targetMonthKey] : Object.keys(months);
+    // Determine which keys to push: strictly targetMonthKey if provided, else all local months
+    const keysToPush = targetMonthKey
+      ? (months[targetMonthKey] ? [targetMonthKey] : [])
+      : Object.keys(months);
 
     if (keysToPush.length > 0) {
       // 1a. Read last known synced snapshot from localStorage (0 network GET requests!)
@@ -357,7 +361,7 @@ export async function pushLocalToCloud(targetMonthKey) {
           salary: salaryVal,
           actuals: cleanedActuals,
           items: cleanedItems,
-          is_locked: typeof monthData.isLocked === "boolean" ? monthData.isLocked : null,
+          is_locked: isMonthDefaultLocked(key, monthData),
           client_updated_at: typeof monthData.updatedAt === "number" ? monthData.updatedAt : Date.now(),
         };
 
@@ -366,7 +370,7 @@ export async function pushLocalToCloud(targetMonthKey) {
         const synced = syncedSnapshotMap[key];
         if (synced) {
           const syncedLockedRaw = synced.is_locked !== undefined ? synced.is_locked : synced.isLocked;
-          const syncedLocked = typeof syncedLockedRaw === "boolean" ? syncedLockedRaw : null;
+          const syncedLocked = typeof syncedLockedRaw === "boolean" ? syncedLockedRaw : isMonthDefaultLocked(key, synced);
           const isSalarySame = Number(synced.salary) === payload.salary;
           const isLockedSame = syncedLocked === payload.is_locked;
           const isActualsSame = JSON.stringify(synced.actuals || {}) === JSON.stringify(payload.actuals);

@@ -140,6 +140,7 @@ const ACTIONS = {
   ADD_ITEM: "ADD_ITEM",
   REMOVE_ITEM: "REMOVE_ITEM",
   RESTORE_ITEM: "RESTORE_ITEM",
+  APPLY_AUTOFILL: "APPLY_AUTOFILL",
   SORT_ITEMS: "SORT_ITEMS",
   RELOAD: "RELOAD",
   CLEAR_ALL: "CLEAR_ALL",
@@ -200,6 +201,10 @@ export function reducer(state, action) {
         },
       };
       const nextStore = { ...action.store, months: updatedMonths };
+      saveAllData(nextStore);
+      if (Number(source.salary) > 0) {
+        markDirtyKeys(activeM);
+      }
       return {
         ...state,
         store: nextStore,
@@ -312,6 +317,37 @@ export function reducer(state, action) {
         nextActuals[8] = fireActual;
       }
       return { ...state, actuals: nextActuals, breakdownItems: nextBreakdowns };
+    }
+
+    case ACTIONS.APPLY_AUTOFILL: {
+      const { rule1Items = [], rule2Items = [], replaceAll = false } = action;
+      const mergeRule = (ruleId, incoming) => {
+        if (replaceAll) return sortItemList(incoming);
+        const existing = state.breakdownItems[ruleId] || [];
+        const manual = existing.filter(
+          (it) => it && it.source !== "tx_autofill" && !(typeof it.id === "string" && it.id.startsWith("tx_cat_"))
+        );
+        return sortItemList([...incoming, ...manual]);
+      };
+
+      const nextR1 = mergeRule(1, rule1Items);
+      const nextR2 = mergeRule(2, rule2Items);
+      const sum1 = sumList(nextR1);
+      const sum2 = sumList(nextR2);
+
+      return {
+        ...state,
+        breakdownItems: {
+          ...state.breakdownItems,
+          1: nextR1,
+          2: nextR2,
+        },
+        actuals: {
+          ...state.actuals,
+          1: sum1.hasAny ? sum1.sum : "",
+          2: sum2.hasAny ? sum2.sum : "",
+        },
+      };
     }
 
     case ACTIONS.SORT_ITEMS: {
@@ -530,6 +566,15 @@ export function useMoneyRules() {
     dispatch({ type: ACTIONS.RESTORE_ITEM, ruleId, item, index });
   }, []);
 
+  const applyAutofillItems = useCallback((rule1Items, rule2Items, options = {}) => {
+    dispatch({
+      type: ACTIONS.APPLY_AUTOFILL,
+      rule1Items,
+      rule2Items,
+      replaceAll: Boolean(options.replaceAll),
+    });
+  }, []);
+
   const sortBreakdownItems = useCallback((ruleId) => {
     dispatch({ type: ACTIONS.SORT_ITEMS, ruleId });
   }, []);
@@ -677,6 +722,7 @@ export function useMoneyRules() {
     addBreakdownItem,
     removeBreakdownItem,
     restoreBreakdownItem,
+    applyAutofillItems,
     sortBreakdownItems,
     handleClearAll,
     rulesWithAmounts,

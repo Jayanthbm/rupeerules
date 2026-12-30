@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { EMERGENCY_FUND_GROUPS } from "../rules";
 import { CURRENCY, formatMoney } from "../utils/formatters";
 import { groupEmergencyItems, normalizeEmergencyGroup } from "../utils/emergencyFund";
 
@@ -144,7 +143,6 @@ export default function EmergencyFundGroups({
               <div className="mrc-breakdown-list">
                 {group.items.map((subItem) => {
                   const isDragging = draggedId === subItem.id;
-                  const currentGroup = normalizeEmergencyGroup(subItem.group);
                   return (
                     <div
                       key={subItem.id}
@@ -184,20 +182,6 @@ export default function EmergencyFundGroups({
                           onBlur={onAmountBlur}
                         />
                       </div>
-                      {!isLocked && (
-                        <select
-                          className="mrc-ef-move-select"
-                          value={currentGroup}
-                          aria-label={`Move ${subItem.name || "item"} to section`}
-                          onChange={(e) => onUpdateBreakdownItem(ruleId, subItem.id, "group", e.target.value)}
-                        >
-                          {EMERGENCY_FUND_GROUPS.map((g) => (
-                            <option key={g.key} value={g.key}>
-                              {g.label}
-                            </option>
-                          ))}
-                        </select>
-                      )}
                       {!isLocked && (
                         <button
                           type="button"

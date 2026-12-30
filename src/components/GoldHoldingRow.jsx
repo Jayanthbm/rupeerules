@@ -106,7 +106,6 @@ export default function GoldHoldingRow({
 
   const hasSnapshot = Number(subItem.ratePerGram) > 0 && Number(subItem.rateAt) > 0;
   const storedAmount = Number(subItem.amount) || 0;
-  const isStale = hasSnapshot && isGoldRateStale(subItem.rateAt);
   const neverUpdated = !hasSnapshot && storedGrams !== "" && Number(storedGrams) > 0 && storedAmount === 0;
 
   /* ---------------- Past months: plain ₹ input + read-only history ---------------- */
@@ -165,7 +164,6 @@ export default function GoldHoldingRow({
             <strong className="mrc-gold-total">{formatMoney(storedAmount)}</strong>
             {" · "}{storedGrams}g × {purityLabel(subItem.purity || 24)} @ {formatMoney(Number(subItem.ratePerGram))}/g
             {" · as of "}{formatRateDate(subItem.rateAt)}
-            {isStale && !error ? " · rate may be outdated" : ""}
           </span>
         ) : (
           storedAmount > 0 && (

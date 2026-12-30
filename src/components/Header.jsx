@@ -16,6 +16,7 @@ export default function Header({
   darkMode,
   currentView,
   syncStatus = "synced", // 'synced' | 'syncing' | 'offline'
+  syncError = null,
   onToggleDarkMode,
   onOpenCalculator,
   onOpenReports,
@@ -176,9 +177,13 @@ export default function Header({
                 <span className="mrc-sync-popover-time">{formatRelativeTime(syncMeta.lastSyncedAt)}</span>
               </div>
               <div className="mrc-sync-popover-meta">
-                {(syncMeta.dirtyKeys || []).length > 0
-                  ? `${syncMeta.dirtyKeys.length} unsynced month(s)`
-                  : "All local edits synced"}
+                {syncError ? (
+                  <span style={{ color: "#dc2626" }}>{syncError}</span>
+                ) : (syncMeta.dirtyKeys || []).length > 0 ? (
+                  `${syncMeta.dirtyKeys.length} unsynced: ${syncMeta.dirtyKeys.join(", ")}`
+                ) : (
+                  "All local edits synced"
+                )}
               </div>
               <div className="mrc-sync-popover-actions">
                 {typeof onSyncNow === "function" && (

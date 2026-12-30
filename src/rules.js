@@ -7,13 +7,7 @@ export const SPENDING_RULES = [
     note: "Max you should spend on essentials.",
     color: "#2563eb",
     bg: "rgba(37,99,235,0.12)",
-    defaultItems: [
-      { id: "s1_rent", name: "Rent / Home EMI", amount: "" },
-      { id: "s1_groceries", name: "Groceries & Food", amount: "" },
-      { id: "s1_bills", name: "Utilities & Bills", amount: "" },
-      { id: "s1_transport", name: "Transport & Fuel", amount: "" },
-      { id: "s1_maint", name: "Maintenance & Misc", amount: "" },
-    ],
+    defaultItems: [],
   },
   {
     id: 2,
@@ -23,12 +17,7 @@ export const SPENDING_RULES = [
     note: "Spend it however you want — no guilt allowed.",
     color: "#7c3aed",
     bg: "rgba(124,58,237,0.12)",
-    defaultItems: [
-      { id: "s2_dining", name: "Dining out & Cafes", amount: "" },
-      { id: "s2_shopping", name: "Shopping & Fashion", amount: "" },
-      { id: "s2_ott", name: "OTT & Subscriptions", amount: "" },
-      { id: "s2_hobbies", name: "Hobbies & Entertainment", amount: "" },
-    ],
+    defaultItems: [],
   },
   {
     id: 3,
@@ -38,12 +27,7 @@ export const SPENDING_RULES = [
     note: "If you have debt, target this to pay it off. If debt-free, invest it.",
     color: "#dc2626",
     bg: "rgba(220,38,38,0.12)",
-    defaultItems: [
-      { id: "s3_extra_debt", name: "Credit Card / Personal Loan Prepayment", amount: "" },
-      { id: "s3_extra_emi", name: "Extra Home/Car Loan Prepayment", amount: "" },
-      { id: "s3_invest_equity", name: "Extra Index / Mutual Funds (if debt-free)", amount: "" },
-      { id: "s3_invest_debt", name: "Short-term Debt Funds / Arbitrage", amount: "" },
-    ],
+    defaultItems: [],
   },
   {
     id: 4,
@@ -53,12 +37,7 @@ export const SPENDING_RULES = [
     note: "Save for a new bike, a wedding, a vacation — anything you're working towards.",
     color: "#d97706",
     bg: "rgba(217,119,6,0.12)",
-    defaultItems: [
-      { id: "s4_travel", name: "Vacation / Travel", amount: "" },
-      { id: "s4_gadget", name: "Gadgets / Electronics", amount: "" },
-      { id: "s4_festive", name: "Festivals & Gifts", amount: "" },
-      { id: "s4_other", name: "Special Milestones", amount: "" },
-    ],
+    defaultItems: [],
   },
   {
     id: 5,
@@ -68,12 +47,7 @@ export const SPENDING_RULES = [
     note: "Invest this every month to build lasting wealth. Put it to work.",
     color: "#059669",
     bg: "rgba(5,150,105,0.12)",
-    defaultItems: [
-      { id: "s5_sip", name: "Index / Mutual Fund SIPs", amount: "" },
-      { id: "s5_stocks", name: "Direct Stocks", amount: "" },
-      { id: "s5_ppf", name: "PPF / NPS / VPF", amount: "" },
-      { id: "s5_gold", name: "Gold / SGB / Digital Gold", amount: "" },
-    ],
+    defaultItems: [],
   },
 ];
 

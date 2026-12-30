@@ -2,6 +2,8 @@ import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { useDarkMode } from "./hooks/useDarkMode";
 import { useMoneyRules } from "./hooks/useMoneyRules";
 import { performFullSync, pushLocalToCloud } from "./utils/sync/syncEngine";
+import { fetchMonthExpenseSummary } from "./utils/sync/transactionsApi";
+import { buildAutofillItems, loadCategoryMapping } from "./utils/transactionMapping";
 import { isBackupOverdue } from "./utils/storage";
 import Header from "./components/Header";
 import MonthPicker from "./components/MonthPicker";
@@ -9,6 +11,7 @@ import SalaryInput from "./components/SalaryInput";
 import EmptyState from "./components/EmptyState";
 import RulesTabSection from "./components/RulesTabSection";
 import BackupModal from "./components/BackupModal";
+import TransactionAutofillModal from "./components/TransactionAutofillModal";
 
 const CanIBuySection = lazy(() => import("./components/CanIBuySection"));
 const GoalsSection = lazy(() => import("./components/GoalsSection"));
@@ -21,6 +24,26 @@ export default function MoneyRulesCalculator() {
   const [darkMode, setDarkMode] = useDarkMode();
   const [currentView, setCurrentView] = useState("calculator"); // 'calculator' | 'canibuy' | 'reports' | 'goals' | 'sync'
   const [showBackup, setShowBackup] = useState(false);
+  const [showAutofill, setShowAutofill] = useState(false);
+  const [isRefreshingAutofill, setIsRefreshingAutofill] = useState(false);
+  const [lastAutofillSyncedAt, setLastAutofillSyncedAt] = useState(() => {
+    try {
+      const val = Number(localStorage.getItem("rupeerules_tx_last_synced_at"));
+      return Number.isFinite(val) && val > 0 ? val : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const recordAutofillSyncedAt = () => {
+    const now = Date.now();
+    setLastAutofillSyncedAt(now);
+    try {
+      localStorage.setItem("rupeerules_tx_last_synced_at", String(now));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
 
   const {
     store,
@@ -39,6 +62,7 @@ export default function MoneyRulesCalculator() {
     addBreakdownItem,
     removeBreakdownItem,
     restoreBreakdownItem,
+    applyAutofillItems,
     sortBreakdownItems,
     handleClearAll,
     rulesWithAmounts,
@@ -51,6 +75,7 @@ export default function MoneyRulesCalculator() {
   } = useMoneyRules();
 
   const [syncStatus, setSyncStatus] = useState("syncing"); // 'synced' | 'syncing' | 'offline'
+  const [syncError, setSyncError] = useState(null);
   const justPulledRef = useRef(false);
   const pendingPushMonthRef = useRef(null);
 
@@ -68,6 +93,7 @@ export default function MoneyRulesCalculator() {
       }).then((res) => {
         if (!cancelled) {
           setSyncStatus(res.success ? "synced" : "offline");
+          setSyncError(res.success ? null : (res.error || "Sync failed"));
         }
       });
     };
@@ -121,6 +147,7 @@ export default function MoneyRulesCalculator() {
         runCloudPullRef.current();
       } else {
         setSyncStatus(res.success ? "synced" : "offline");
+        setSyncError(res.success ? null : (res.error || "Sync failed"));
       }
     };
     if (lastPushedMonthRef.current !== activeMonth) {
@@ -178,12 +205,53 @@ export default function MoneyRulesCalculator() {
     }
   };
 
+  const autoRefreshedTxMonthRef = useRef(null);
+
+  const handleRefreshAutofill = async (monthOverride) => {
+    const targetMonth = monthOverride || activeMonth;
+    if (isRefreshingAutofill) return;
+    setIsRefreshingAutofill(true);
+    try {
+      const res = await fetchMonthExpenseSummary(targetMonth);
+      if (res.success) {
+        const { rule1, rule2 } = buildAutofillItems(res.summaries, loadCategoryMapping());
+        applyAutofillItems(rule1, rule2, { replaceAll: false });
+        recordAutofillSyncedAt();
+      }
+    } finally {
+      setIsRefreshingAutofill(false);
+    }
+  };
+
+  // 3. Auto-refresh Transactions DB autofill once on page load / month open (when unlocked & enabled)
+  useEffect(() => {
+    if (isLocked || autoRefreshedTxMonthRef.current === activeMonth) return;
+    const hasAutofill = [...(breakdownItems?.[1] || []), ...(breakdownItems?.[2] || [])].some(
+      (it) => it && (it.source === "tx_autofill" || (typeof it.id === "string" && it.id.startsWith("tx_cat_")))
+    );
+    if (!hasAutofill) return;
+
+    autoRefreshedTxMonthRef.current = activeMonth;
+    let cancelled = false;
+    fetchMonthExpenseSummary(activeMonth).then((res) => {
+      if (cancelled || !res.success) return;
+      const { rule1, rule2 } = buildAutofillItems(res.summaries, loadCategoryMapping());
+      applyAutofillItems(rule1, rule2, { replaceAll: false });
+      recordAutofillSyncedAt();
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeMonth, isLocked, breakdownItems, applyAutofillItems]);
+
   return (
     <div className="mrc-shell" data-theme={darkMode ? "dark" : "light"}>
       <Header
         darkMode={darkMode}
         currentView={currentView}
         syncStatus={syncStatus}
+        syncError={syncError}
         onToggleDarkMode={() => setDarkMode((prev) => !prev)}
         onOpenCalculator={() => setCurrentView("calculator")}
         onOpenReports={() => setCurrentView("reports")}
@@ -259,6 +327,10 @@ export default function MoneyRulesCalculator() {
               onAddBreakdownItem={addBreakdownItem}
               onRemoveBreakdownItem={handleRemoveWithUndo}
               onSortBreakdownItems={sortBreakdownItems}
+              onOpenAutofill={() => setShowAutofill(true)}
+              onRefreshAutofill={handleRefreshAutofill}
+              isRefreshingAutofill={isRefreshingAutofill}
+              lastAutofillSyncedAt={lastAutofillSyncedAt}
               onClearAll={handleClearAll}
               isLocked={isLocked}
               activeMonth={activeMonth}
@@ -271,6 +343,16 @@ export default function MoneyRulesCalculator() {
         isOpen={showBackup}
         onClose={() => setShowBackup(false)}
         onDataImported={reloadFromStore}
+      />
+
+      <TransactionAutofillModal
+        isOpen={showAutofill}
+        onClose={() => setShowAutofill(false)}
+        activeMonth={activeMonth}
+        onApplyAutofill={(r1, r2, opts) => {
+          applyAutofillItems(r1, r2, opts);
+          recordAutofillSyncedAt();
+        }}
       />
 
       {deletedToast && (

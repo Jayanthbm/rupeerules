@@ -6,6 +6,18 @@ import { CURRENCY, formatMoney, badgeLabel } from "../utils/formatters";
 import { getRuleFeedback } from "../utils/feedback";
 import { projectFireMonths, formatFireYears } from "../utils/fireProjection";
 
+function formatSyncAge(ts) {
+  if (!ts) return "";
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 10) return "Just now";
+  if (diffSec < 60) return `${diffSec}s ago`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  return new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}
+
 export default function RuleCard({
   rule,
   item,
@@ -16,12 +28,14 @@ export default function RuleCard({
   onAddBreakdownItem,
   onRemoveBreakdownItem,
   onSortBreakdownItems,
+  onOpenAutofill,
+  onRefreshAutofill,
+  isRefreshingAutofill = false,
+  lastAutofillSyncedAt = null,
   isLocked = false,
   activeMonth,
 }) {
   const hasBreakdownOption = Boolean(rule.defaultItems);
-  const isAlwaysBreakdown = Boolean(rule.alwaysBreakdown);
-  const [showBreakdown, setShowBreakdown] = useState(() => hasBreakdownOption);
   const [isBreakdownCollapsed, setIsBreakdownCollapsed] = useState(false);
 
   const hasActual = item.actualRaw !== "" && item.actualRaw !== undefined && item.actualRaw !== null;
@@ -104,14 +118,50 @@ export default function RuleCard({
                 {item.adaptiveBadge.icon} {item.adaptiveBadge.text}
               </span>
             )}
-            {hasBreakdownOption && !isAlwaysBreakdown && (
-              <button
-                type="button"
-                className="mrc-breakdown-toggle-btn"
-                onClick={() => setShowBreakdown((prev) => !prev)}
-              >
-                {showBreakdown ? "Switch to single total" : "Itemize breakdown"}
-              </button>
+            {(rule.id === 1 || rule.id === 2) && !isLocked && typeof onOpenAutofill === "function" && (
+              <>
+                <button
+                  type="button"
+                  className="mrc-breakdown-toggle-btn"
+                  onClick={onOpenAutofill}
+                  title="Auto-fill Essential & Guilt-Free items from Supabase transactions"
+                >
+                  ⚡ Auto-fill
+                </button>
+                {typeof onRefreshAutofill === "function" && (
+                  <button
+                    type="button"
+                    className={`mrc-gold-refresh-btn${isRefreshingAutofill ? " mrc-gold-refresh-btn-loading" : ""}`}
+                    onClick={onRefreshAutofill}
+                    disabled={isRefreshingAutofill}
+                    title="Refresh synced items from Transactions DB"
+                    aria-label="Refresh from Transactions DB"
+                    style={{ width: "26px", height: "26px" }}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      width="13"
+                      height="13"
+                    >
+                      <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                      <polyline points="21 3 21 9 15 9" />
+                    </svg>
+                  </button>
+                )}
+                {lastAutofillSyncedAt && (
+                  <span
+                    style={{ fontSize: "11px", color: "var(--mrc-text-muted)", whiteSpace: "nowrap" }}
+                    title={`Last synced from Transactions DB at ${new Date(lastAutofillSyncedAt).toLocaleString("en-IN")}`}
+                  >
+                    Synced {formatSyncAge(lastAutofillSyncedAt)}
+                  </span>
+                )}
+              </>
             )}
           </div>
           <p className="mrc-rule-subtitle">
@@ -147,7 +197,7 @@ export default function RuleCard({
         </div>
 
         {/* Itemized breakdown if enabled */}
-        {hasBreakdownOption && showBreakdown ? (
+        {hasBreakdownOption ? (
           <div className="mrc-breakdown-container">
             <div
               className="mrc-breakdown-subtotal-header"
@@ -201,6 +251,10 @@ export default function RuleCard({
                   <div className="mrc-breakdown-list">
                   {currentBreakdownList.map((subItem) => {
                     const isLinkedItem = subItem.isLinked || subItem.id === "w3_emergency";
+                    const isAutofillItem =
+                      subItem.source === "tx_autofill" ||
+                      (typeof subItem.id === "string" && subItem.id.startsWith("tx_cat_"));
+                    const isReadOnlyItem = isLinkedItem || isAutofillItem;
                     const isGoldHolding =
                       subItem.kind === "gold" ||
                       subItem.id === "w3_physical_gold" ||
@@ -221,14 +275,14 @@ export default function RuleCard({
                     return (
                       <div
                         key={subItem.id}
-                        className={`mrc-breakdown-row ${isLinkedItem ? "mrc-breakdown-row-linked" : ""}`}
+                        className={`mrc-breakdown-row ${isReadOnlyItem ? "mrc-breakdown-row-linked" : ""}`}
                       >
                         <input
                           type="text"
                           className="mrc-breakdown-name-input"
                           value={subItem.name}
                           placeholder="Asset item (e.g. Mutual Funds)"
-                          disabled={isLocked || isLinkedItem || subItem.isFixed}
+                          disabled={isLocked || isReadOnlyItem || subItem.isFixed}
                           onChange={(e) => onUpdateBreakdownItem(rule.id, subItem.id, "name", e.target.value)}
                           onBlur={handleAmountBlur}
                         />
@@ -237,7 +291,7 @@ export default function RuleCard({
                             ⚡ Auto-synced
                           </span>
                         )}
-                        <div className={`mrc-breakdown-amount-wrap ${isLinkedItem ? "mrc-breakdown-amount-linked" : ""}`}>
+                        <div className={`mrc-breakdown-amount-wrap ${isReadOnlyItem ? "mrc-breakdown-amount-linked" : ""}`}>
                           <span className="mrc-actual-prefix">{CURRENCY}</span>
                           <input
                             type="text"
@@ -245,13 +299,19 @@ export default function RuleCard({
                             className="mrc-breakdown-amount-input"
                             value={subItem.amount === "" ? "" : String(subItem.amount)}
                             placeholder={subItem.prevAmount > 0 ? `prev: ${formatMoney(subItem.prevAmount)}` : "0"}
-                            disabled={isLocked || isLinkedItem}
-                            title={isLinkedItem ? "Auto-synced from Emergency Fund rule" : ""}
+                            disabled={isLocked || isReadOnlyItem}
+                            title={
+                              isLinkedItem
+                                ? "Auto-synced from Emergency Fund rule"
+                                : isAutofillItem
+                                ? "Auto-filled from Transactions DB (click refresh to sync)"
+                                : ""
+                            }
                             onChange={(e) => onUpdateBreakdownItem(rule.id, subItem.id, "amount", e.target.value)}
                             onBlur={handleAmountBlur}
                           />
                         </div>
-                        {!isLinkedItem && !subItem.isFixed && !isLocked && (
+                        {!isReadOnlyItem && !subItem.isFixed && !isLocked && (
                           <button
                             type="button"
                             className="mrc-breakdown-del-btn"
@@ -353,7 +413,7 @@ export default function RuleCard({
         )}
 
         {/* Status difference badge for breakdown mode */}
-        {hasBreakdownOption && showBreakdown && item.actualRaw !== "" && item.actualRaw !== undefined && item.actualRaw !== null && (
+        {hasBreakdownOption && item.actualRaw !== "" && item.actualRaw !== undefined && item.actualRaw !== null && (
           <div className="mrc-breakdown-diff-row">
             <div className={`mrc-diff mrc-diff-${item.status}`}>
               {(rule.id === 7 || rule.id === 8) ? (
